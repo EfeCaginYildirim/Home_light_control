@@ -1,0 +1,1 @@
+İlk sürüm. WiZ ampullerini yerel ağda bulur; açma kapama, parlaklık, renk, beyaz tonu ve hazır sahneleri kontrol eder. Yeni WiZ evlerinde gerekebilen imzalı komut anahtarını JSON dışa aktarımından içe alır. Uygulama içinden güvenli güncelleme denetimi ve kurulumu içerir.
