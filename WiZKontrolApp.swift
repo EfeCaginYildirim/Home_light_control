@@ -19,5 +19,10 @@ struct WiZKontrolApp: App {
                 .help("WiZ Kontrol")
         }
         .menuBarExtraStyle(.window)
+
+        Window("WiZ Kontrol", id: "details") {
+            DetailedControlsView(store: store, updaterController: updaterController)
+        }
+        .defaultSize(width: 760, height: 680)
     }
 }

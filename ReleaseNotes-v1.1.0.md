@@ -1,0 +1,1 @@
+Detaylı ampul ayarları artık normal WiZ Kontrol penceresinde. Renk, parlaklık ve beyaz tonu her ampul için ayrı ayarlanabilir. Menü çubuğu görünümünde hızlı açma kapama ve Rahatla, Odak, Gece sahneleri kaldı.

@@ -5,6 +5,7 @@ import Sparkle
 struct MenuContentView: View {
     @ObservedObject var store: LightStore
     let updaterController: SPUStandardUpdaterController
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
@@ -21,26 +22,14 @@ struct MenuContentView: View {
             } else if store.lights.isEmpty {
                 emptyState
             } else {
-                ScrollView {
-                    VStack(spacing: 10) {
-                        ForEach(store.lights) { light in
-                            LightCard(light: light, store: store)
-                        }
+                VStack(spacing: 9) {
+                    ForEach(store.lights) { light in
+                        QuickLightRow(light: light, store: store)
                     }
-                    .padding(.vertical, 1)
                 }
-                .frame(maxHeight: 440)
+                .padding(.vertical, 1)
                 HStack(spacing: 8) {
-                    ForEach(["Rahatla", "Odak", "Gece"], id: \.self) { scene in
-                        Button { store.scene(scene) } label: {
-                            Text(scene == "Rahatla" ? "☀︎  Rahatla" : scene == "Odak" ? "◉  Odak" : "☾  Gece")
-                                .font(.system(size: 11, weight: .semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9))
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    ScenePresetsView(store: store, compact: true)
                 }
                 HStack {
                     Button {
@@ -56,6 +45,15 @@ struct MenuContentView: View {
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.tertiary)
                 }
+                Button {
+                    openWindow(id: "details")
+                } label: {
+                    Label("Renk ve ayrıntılı kontroller", systemImage: "slider.horizontal.3")
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
             }
 
             if let message = store.statusMessage {
@@ -78,7 +76,7 @@ struct MenuContentView: View {
                 .buttonStyle(.plain)
             }
             DisclosureGroup(isExpanded: $store.isShowingSettings) {
-                settings
+                ConnectionSettingsContent(store: store)
             } label: {
                 Label("Bağlantı ayarları", systemImage: "lock.shield")
                     .font(.system(size: 11, weight: .semibold))
@@ -136,7 +134,122 @@ struct MenuContentView: View {
         .frame(maxWidth: .infinity, minHeight: 210)
     }
 
-    private var settings: some View {
+}
+
+struct DetailedControlsView: View {
+    @ObservedObject var store: LightStore
+    let updaterController: SPUStandardUpdaterController
+
+    private let columns = [GridItem(.adaptive(minimum: 320), spacing: 14)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.13))
+                    Image(systemName: "lightbulb.max.fill")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(.orange)
+                }
+                .frame(width: 44, height: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Ampul kontrolleri")
+                        .font(.system(size: 20, weight: .bold))
+                    Text(store.lights.isEmpty ? "WiZ ampulleri yerel ağda ara" : "\(store.lights.count) ampul bağlı")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { store.scan() } label: {
+                    Label("Yeniden tara", systemImage: "arrow.clockwise")
+                }
+                .disabled(store.isScanning)
+            }
+
+            if store.isScanning && store.lights.isEmpty {
+                VStack(spacing: 12) {
+                    ProgressView()
+                    Text("WiZ ampulleri aranıyor…")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 300)
+            } else if store.lights.isEmpty {
+                VStack(spacing: 12) {
+                    Image(systemName: "wifi.slash")
+                        .font(.system(size: 30))
+                        .foregroundStyle(.secondary)
+                    Text("Ampul bulunamadı")
+                        .font(.system(size: 15, weight: .semibold))
+                    Text("Mac'in ve WiZ ampullerinin aynı Wi-Fi ağına bağlı olduğundan emin ol.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("Yeniden tara") { store.scan() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(store.isScanning)
+                }
+                .frame(maxWidth: .infinity, minHeight: 300)
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
+                        ForEach(store.lights) { light in
+                            LightCard(light: light, store: store)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                HStack(spacing: 9) {
+                    ScenePresetsView(store: store, compact: false)
+                }
+
+                HStack {
+                    Button {
+                        store.setAllPower(store.lights.contains(where: \.isOn) == false)
+                    } label: {
+                        Label(store.lights.contains(where: \.isOn) ? "Tümünü kapat" : "Tümünü aç",
+                              systemImage: store.lights.contains(where: \.isOn) ? "power" : "lightbulb.fill")
+                    }
+                    .buttonStyle(.bordered)
+                    Spacer()
+                    Text("Renk, parlaklık ve beyaz tonu her ampul kartından ayarlanır.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+
+            if let message = store.statusMessage {
+                Label(message, systemImage: store.statusIsError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(store.statusIsError ? Color.orange : Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Divider()
+            HStack(alignment: .top, spacing: 18) {
+                GroupBox("Bağlantı ayarları") {
+                    ConnectionSettingsContent(store: store)
+                        .frame(maxWidth: 420, alignment: .leading)
+                }
+                Spacer(minLength: 10)
+                Button("Güncellemeleri denetle") {
+                    updaterController.checkForUpdates(nil)
+                }
+                .controlSize(.small)
+                .padding(.top, 8)
+            }
+        }
+        .padding(24)
+        .frame(minWidth: 720, minHeight: 600)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+private struct ConnectionSettingsContent: View {
+    @ObservedObject var store: LightStore
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Bu uyarı, WiZ evinin doğrulanmış yerel komut istediğini gösterir. WiZ uygulamasında Settings → Current Home → Integrations → Local integrations bölümünden bağlantı oluştur; bağlantıyı tarayıcıda açıp JSON dosyasını indir.")
                 .font(.system(size: 10))
@@ -165,6 +278,61 @@ struct MenuContentView: View {
                 .controlSize(.small)
         }
         .padding(.top, 8)
+    }
+}
+
+private struct QuickLightRow: View {
+    let light: WizDiscoveredLight
+    @ObservedObject var store: LightStore
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "lightbulb.max.fill")
+                .foregroundStyle(light.isOn ? .orange : .secondary)
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(light.name)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                Text(light.ipAddress)
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.tertiary)
+            }
+            Spacer()
+            Toggle("", isOn: Binding(get: { light.isOn }, set: { store.setPower(light, isOn: $0) }))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+private struct ScenePresetsView: View {
+    @ObservedObject var store: LightStore
+    let compact: Bool
+
+    var body: some View {
+        ForEach(["Rahatla", "Odak", "Gece"], id: \.self) { scene in
+            Button { store.scene(scene) } label: {
+                Text(title(for: scene))
+                    .font(.system(size: compact ? 10 : 12, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, compact ? 7 : 10)
+                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func title(for scene: String) -> String {
+        switch scene {
+        case "Rahatla": return "☀︎  Rahatla"
+        case "Odak": return "◉  Odak"
+        default: return "☾  Gece"
+        }
     }
 }
 
