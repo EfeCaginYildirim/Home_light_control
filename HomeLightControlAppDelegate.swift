@@ -14,6 +14,7 @@ final class HomeLightControlAppDelegate: NSObject, NSApplicationDelegate, NSPopo
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var detailWindow: NSWindow?
+    private var outsideClickMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -86,6 +87,45 @@ final class HomeLightControlAppDelegate: NSObject, NSApplicationDelegate, NSPopo
     private func showPopover() {
         guard let popover, let button = statusItem?.button else { return }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        monitorForOutsideClicks()
+    }
+
+    private func monitorForOutsideClicks() {
+        guard outsideClickMonitor == nil else { return }
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.closePopoverIfClickedOutside(at: NSEvent.mouseLocation)
+            }
+        }
+    }
+
+    private func closePopoverIfClickedOutside(at location: NSPoint) {
+        guard let popover, popover.isShown else {
+            removeOutsideClickMonitor()
+            return
+        }
+
+        let popoverFrame = popover.contentViewController?.view.window?.frame ?? .zero
+        let statusItemFrame: NSRect = {
+            guard let button = statusItem?.button, let window = button.window else { return .zero }
+            return window.convertToScreen(button.convert(button.bounds, to: nil))
+        }()
+
+        guard !popoverFrame.contains(location), !statusItemFrame.contains(location) else { return }
+        popover.performClose(nil)
+    }
+
+    private func removeOutsideClickMonitor() {
+        guard let outsideClickMonitor else { return }
+        NSEvent.removeMonitor(outsideClickMonitor)
+        self.outsideClickMonitor = nil
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        removeOutsideClickMonitor()
     }
 
     func windowWillClose(_ notification: Notification) {

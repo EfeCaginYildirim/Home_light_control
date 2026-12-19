@@ -14,8 +14,8 @@ let package = Package(
             dependencies: [.product(name: "Sparkle", package: "Sparkle")],
             path: ".",
             exclude: ["Info.plist", "Package.swift", "README.md", "Resources", "build-release.sh",
-                      "ReleaseNotes-v1.0.0.md", "ReleaseNotes-v1.1.0.md", "ReleaseNotes-v1.2.0.md", "ReleaseNotes-v2.0.0.md", "ReleaseNotes-v2.1.0.md", "ReleaseNotes-v2.1.1.md", "ReleaseNotes-v2.1.2.md",
-                      "release-v1.1.0", "release-v1.2.0", "release-v2.0.0", "release-v2.1.0", "release-v2.1.1", "release-v2.1.2"]
+                      "ReleaseNotes-v1.0.0.md", "ReleaseNotes-v1.1.0.md", "ReleaseNotes-v1.2.0.md", "ReleaseNotes-v2.0.0.md", "ReleaseNotes-v2.1.0.md", "ReleaseNotes-v2.1.1.md", "ReleaseNotes-v2.1.2.md", "ReleaseNotes-v2.1.3.md",
+                      "release-v1.1.0", "release-v1.2.0", "release-v2.0.0", "release-v2.1.0", "release-v2.1.1", "release-v2.1.2", "release-v2.1.3"]
         )
     ]
 )
