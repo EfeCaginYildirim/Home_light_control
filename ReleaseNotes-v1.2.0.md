@@ -1,0 +1,1 @@
+Güncelleme denetimi hem menü çubuğunda hem ayrıntı penceresinde görünür bir düğmeyle sunuluyor. Ampul kartındaki kalem düğmesiyle adını düzenleyip kaydedebilirsin; ad bu Mac'te WiZ Kontrol içinde saklanır.

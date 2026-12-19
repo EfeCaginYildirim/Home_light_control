@@ -47,9 +47,13 @@ final class LightStore: ObservableObject {
     }
 
     func rename(_ id: String, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
         savedNames[id] = name
         UserDefaults.standard.set(savedNames, forKey: namesKey)
         update(id) { $0.name = name }
+        statusMessage = "Ampul adı kaydedildi. Bu ad bu Mac'te WiZ Kontrol için geçerlidir."
+        statusIsError = false
     }
 
     func setPower(_ light: WizDiscoveredLight, isOn: Bool) {

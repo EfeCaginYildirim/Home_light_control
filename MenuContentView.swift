@@ -69,11 +69,14 @@ struct MenuContentView: View {
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("Güncellemeleri denetle") {
+                Button {
                     updaterController.checkForUpdates(nil)
+                } label: {
+                    Label("Güncellemeleri denetle", systemImage: "arrow.down.circle")
+                        .font(.system(size: 10, weight: .semibold))
                 }
-                .font(.system(size: 10, weight: .semibold))
-                .buttonStyle(.plain)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
             DisclosureGroup(isExpanded: $store.isShowingSettings) {
                 ConnectionSettingsContent(store: store)
@@ -164,6 +167,12 @@ struct DetailedControlsView: View {
                     Label("Yeniden tara", systemImage: "arrow.clockwise")
                 }
                 .disabled(store.isScanning)
+                Button {
+                    updaterController.checkForUpdates(nil)
+                } label: {
+                    Label("Güncellemeleri denetle", systemImage: "arrow.down.circle")
+                }
+                .buttonStyle(.bordered)
             }
 
             if store.isScanning && store.lights.isEmpty {
@@ -227,17 +236,9 @@ struct DetailedControlsView: View {
             }
 
             Divider()
-            HStack(alignment: .top, spacing: 18) {
-                GroupBox("Bağlantı ayarları") {
-                    ConnectionSettingsContent(store: store)
-                        .frame(maxWidth: 420, alignment: .leading)
-                }
-                Spacer(minLength: 10)
-                Button("Güncellemeleri denetle") {
-                    updaterController.checkForUpdates(nil)
-                }
-                .controlSize(.small)
-                .padding(.top, 8)
+            GroupBox("Bağlantı ayarları") {
+                ConnectionSettingsContent(store: store)
+                    .frame(maxWidth: 520, alignment: .leading)
             }
         }
         .padding(24)
@@ -339,6 +340,8 @@ private struct ScenePresetsView: View {
 private struct LightCard: View {
     let light: WizDiscoveredLight
     @ObservedObject var store: LightStore
+    @State private var isEditingName = false
+    @State private var nameDraft = ""
 
     private var lightColor: Color {
         Color(red: Double(light.red) / 255, green: Double(light.green) / 255, blue: Double(light.blue) / 255)
@@ -355,9 +358,43 @@ private struct LightCard: View {
                 }
                 .frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 1) {
-                    TextField("Ampul adı", text: Binding(get: { light.name }, set: { store.rename(light.id, to: $0) }))
-                        .font(.system(size: 12, weight: .semibold))
-                        .textFieldStyle(.plain)
+                    HStack(spacing: 5) {
+                        if isEditingName {
+                            TextField("Ampul adı", text: $nameDraft)
+                                .font(.system(size: 12, weight: .semibold))
+                                .textFieldStyle(.roundedBorder)
+                                .onSubmit(saveName)
+                            Button(action: saveName) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Ampul adını kaydet")
+                            Button {
+                                nameDraft = light.name
+                                isEditingName = false
+                            } label: {
+                                Image(systemName: "xmark.circle")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Vazgeç")
+                        } else {
+                            Text(light.name)
+                                .font(.system(size: 12, weight: .semibold))
+                                .lineLimit(1)
+                            Button {
+                                nameDraft = light.name
+                                isEditingName = true
+                            } label: {
+                                Image(systemName: "pencil")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Ampul adını düzenle — bu Mac'te WiZ Kontrol için kaydedilir")
+                        }
+                    }
                     Text("\(light.ipAddress)  ·  \(light.model)")
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(.tertiary)
@@ -415,5 +452,16 @@ private struct LightCard: View {
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 13))
         .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.primary.opacity(0.045), lineWidth: 1))
         .opacity(light.isOn ? 1 : 0.72)
+    }
+
+    private func saveName() {
+        let trimmedName = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else {
+            store.statusMessage = "Ampul adı boş olamaz."
+            store.statusIsError = true
+            return
+        }
+        store.rename(light.id, to: trimmedName)
+        isEditingName = false
     }
 }

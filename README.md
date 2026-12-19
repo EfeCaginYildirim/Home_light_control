@@ -6,6 +6,7 @@ A small native macOS menu bar app for discovering and controlling WiZ lights ove
 
 - Discover WiZ devices on the local network.
 - Use the menu bar for quick power and scene controls, then open a regular window for per-light brightness, white temperature, and RGB color controls.
+- Rename bulbs locally, and check for app updates from either the menu bar or the controls window.
 - Import the WiZ local-integration JSON when the home requires signed commands. The private key is stored in the macOS Keychain.
 - Check for and install signed app updates from GitHub Releases using Sparkle.
 
