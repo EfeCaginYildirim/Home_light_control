@@ -1,0 +1,1 @@
+Ampul kartlarının ve hızlı kontrol satırlarının içeriğinin görünmemesine neden olan cam efektini düzelttik. Denetimler artık tüm desteklenen macOS sürümlerinde okunabilir, yarı saydam sistem malzemesiyle gösterilir.
