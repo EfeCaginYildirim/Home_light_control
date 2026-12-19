@@ -15,9 +15,16 @@ struct WizParameter {
     }
 }
 
-struct WizDiscoveredLight: Identifiable {
+enum LightProvider: String, Codable {
+    case wiz
+    case homeAssistant
+}
+
+struct SmartLight: Identifiable {
     let id: String
-    let ipAddress: String
+    let provider: LightProvider
+    let nativeID: String
+    let ipAddress: String?
     let model: String
     var name: String
     var isOn: Bool
@@ -26,7 +33,9 @@ struct WizDiscoveredLight: Identifiable {
     var green: Int
     var blue: Int
     var temperature: Double
-
+    var supportsBrightness: Bool
+    var supportsColor: Bool
+    var supportsColorTemperature: Bool
 }
 
 enum WizConnectionError: LocalizedError {
@@ -52,14 +61,14 @@ enum WizConnectionError: LocalizedError {
 enum WizClient {
     private static let port: UInt16 = 38899
 
-    static func discover() throws -> [WizDiscoveredLight] {
+    static func discover() throws -> [SmartLight] {
         let fd = try makeSocket(broadcast: true)
         defer { close(fd) }
         setReceiveTimeout(fd, milliseconds: 300)
 
         let request = Data("{\"method\":\"getSystemConfig\",\"params\":{}}".utf8)
         let destination = makeAddress(ip: "255.255.255.255", port: port)
-        var found: [String: WizDiscoveredLight] = [:]
+        var found: [String: SmartLight] = [:]
         let endTime = Date().addingTimeInterval(3.2)
 
         while Date() < endTime {
@@ -72,8 +81,10 @@ enum WizClient {
                 let ip = addressIP(address)
                 let mac = (result["mac"] as? String)?.lowercased() ?? ip
                 let model = result["moduleName"] as? String ?? "WiZ"
-                found[mac] = WizDiscoveredLight(
+                found[mac] = SmartLight(
                     id: mac,
+                    provider: .wiz,
+                    nativeID: mac,
                     ipAddress: ip,
                     model: model,
                     name: model.lowercased().contains("strip") ? "WiZ şerit" : "WiZ ampul",
@@ -82,15 +93,18 @@ enum WizClient {
                     red: 255,
                     green: 224,
                     blue: 176,
-                    temperature: 3000
+                    temperature: 3000,
+                    supportsBrightness: true,
+                    supportsColor: true,
+                    supportsColorTemperature: true
                 )
             }
         }
 
         guard !found.isEmpty else { throw WizConnectionError.noDevices }
-        return found.values.sorted { $0.ipAddress.localizedStandardCompare($1.ipAddress) == .orderedAscending }.map { light in
+        return found.values.sorted { ($0.ipAddress ?? "").localizedStandardCompare($1.ipAddress ?? "") == .orderedAscending }.map { light in
             var updated = light
-            if let state = try? readState(ip: light.ipAddress) {
+            if let ipAddress = light.ipAddress, let state = try? readState(ip: ipAddress) {
                 updated.isOn = state.isOn
                 updated.brightness = state.brightness
                 updated.red = state.red
@@ -102,12 +116,14 @@ enum WizClient {
         }
     }
 
-    static func readState(ip: String) throws -> WizDiscoveredLight {
+    static func readState(ip: String) throws -> SmartLight {
         let reply = try request(ip: ip, json: Data("{\"method\":\"getPilot\",\"params\":{}}".utf8))
         guard let root = try JSONSerialization.jsonObject(with: reply) as? [String: Any],
               let result = root["result"] as? [String: Any] else { throw WizConnectionError.invalidResponse }
-        return WizDiscoveredLight(
+        return SmartLight(
             id: (result["mac"] as? String)?.lowercased() ?? ip,
+            provider: .wiz,
+            nativeID: (result["mac"] as? String)?.lowercased() ?? ip,
             ipAddress: ip,
             model: "WiZ",
             name: "WiZ ampul",
@@ -116,7 +132,10 @@ enum WizClient {
             red: (result["r"] as? NSNumber)?.intValue ?? 255,
             green: (result["g"] as? NSNumber)?.intValue ?? 224,
             blue: (result["b"] as? NSNumber)?.intValue ?? 176,
-            temperature: (result["temp"] as? NSNumber)?.doubleValue ?? 3000
+            temperature: (result["temp"] as? NSNumber)?.doubleValue ?? 3000,
+            supportsBrightness: true,
+            supportsColor: true,
+            supportsColorTemperature: true
         )
     }
 

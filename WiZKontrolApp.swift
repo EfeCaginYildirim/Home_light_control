@@ -16,13 +16,13 @@ struct WiZKontrolApp: App {
         } label: {
             Image(systemName: "lightbulb.max.fill")
                 .symbolRenderingMode(.hierarchical)
-                .help("WiZ Kontrol")
+                .help("Home Light Control")
         }
         .menuBarExtraStyle(.window)
 
-        Window("WiZ Kontrol", id: "details") {
+        Window("Home Light Control", id: "details") {
             DetailedControlsView(store: store, updaterController: updaterController)
         }
-        .defaultSize(width: 760, height: 680)
+        .defaultSize(width: 800, height: 700)
     }
 }

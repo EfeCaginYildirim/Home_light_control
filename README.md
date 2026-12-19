@@ -1,23 +1,18 @@
-# WiZ Kontrol
+# Home Light Control
 
-A small native macOS menu bar app for discovering and controlling WiZ lights over the local network.
+A native macOS menu bar app for controlling smart lights. The menu bar popover has quick power and scene controls; the main window has per-light color, brightness, and white-temperature controls, plus language and connection settings.
 
-## Features
+## Light connections
 
-- Discover WiZ devices on the local network.
-- Use the menu bar for quick power and scene controls, then open a regular window for per-light brightness, white temperature, and RGB color controls.
-- Rename bulbs locally, and check for app updates from either the menu bar or the controls window.
-- Import the WiZ local-integration JSON when the home requires signed commands. The private key is stored in the macOS Keychain.
-- Check for and install signed app updates from GitHub Releases using Sparkle.
+- **WiZ:** discover WiZ lights directly on the local network. If your WiZ home requires signed commands, import its local-integration JSON; the signing key is stored in the macOS Keychain.
+- **Other brands:** connect a Home Assistant server to bring in its `light` entities. This works with any light brand that you have already added to Home Assistant, including supported Hue, LIFX, IKEA, Tapo, Yeelight, and WiZ integrations. Home Assistant access tokens are stored in the macOS Keychain.
 
-WiZ devices and the Mac must share a local network. Local communication must be allowed in the WiZ app's current-home security settings.
+To connect Home Assistant, open the main app window → **Settings** → **Home Assistant connection**. Enter the server URL (for example `http://homeassistant.local:8123`) and a long-lived access token from your Home Assistant profile. The app reads light entities and sends power, brightness, RGB color, and color-temperature actions through Home Assistant's REST API.
 
-## Build
+The app interface can be set to Turkish, English, or French in the main window's **Settings → General** section.
+
+## Build and install
 
 Open `Package.swift` with Xcode or run `./build-release.sh`. The script builds a universal app for Intel and Apple Silicon and creates a drag-and-drop DMG in the output directory.
 
-Sparkle's EdDSA private signing key is kept in the local macOS Keychain. Do not commit or upload private signing keys. The public verification key is embedded in the app's `Info.plist`.
-
-## WiZ local signing key
-
-In the WiZ app, open **Settings → Current Home → Integrations → Local integrations**, create an export link, open it in a browser, then import the downloaded JSON in WiZ Kontrol's **Connection Settings**. Export links expire after 15 minutes.
+Signed updates are distributed through GitHub Releases and installed in-app using Sparkle. The private Sparkle signing key stays in the local macOS Keychain; only its public verification key is embedded in the app.
