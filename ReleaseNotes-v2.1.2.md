@@ -1,0 +1,1 @@
+Menü çubuğundaki hızlı kontroller açıldığında uygulama odağı artık diğer uygulamalardan almaz. Böylece öndeki uygulamanın Liquid Glass görünümü korunur. Ayrıntılı kontrol penceresi açıldığında uygulama odağı almaya devam eder.

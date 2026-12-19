@@ -1,6 +1,6 @@
 # Home Light Control
 
-A native macOS menu bar app for controlling smart lights. The menu bar popover has quick power and scene controls; opening the main window closes it, and closing the main window brings it back. The main window has per-light color, brightness, and white-temperature controls, plus language and connection settings. App cards use macOS translucent material with a light glass-like edge and gradient, while keeping their controls readable across supported macOS versions.
+A native macOS menu bar app for controlling smart lights. The menu bar popover has quick power and scene controls without taking focus from the app you are using; opening the main window closes it, and closing the main window brings it back. The main window has per-light color, brightness, and white-temperature controls, plus language and connection settings. App cards use macOS translucent material with a light glass-like edge and gradient, while keeping their controls readable across supported macOS versions.
 
 ## Light connections
 
