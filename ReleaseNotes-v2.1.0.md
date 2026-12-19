@@ -1,0 +1,1 @@
+Geniş kontrol penceresi açıldığında menü çubuğu popover'ı kapanır; pencere kapatılınca otomatik olarak yeniden açılır. Uygulama macOS 26 ve sonrasında Liquid Glass efektini kullanır, eski macOS sürümlerinde saydam sistem malzemesine geri döner.

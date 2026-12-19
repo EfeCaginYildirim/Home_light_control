@@ -5,7 +5,7 @@ import Sparkle
 struct MenuContentView: View {
     @ObservedObject var store: LightStore
     let updaterController: SPUStandardUpdaterController
-    @Environment(\.openWindow) private var openWindow
+    let openDetails: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -83,7 +83,6 @@ struct MenuContentView: View {
         }
         .padding(16)
         .frame(width: 350)
-        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private var header: some View {
@@ -107,6 +106,8 @@ struct MenuContentView: View {
             .help(L("Ampulleri yeniden tara", store.language))
             .disabled(store.isScanning)
         }
+        .padding(10)
+        .homeGlass(cornerRadius: 16)
     }
 
     private var emptyState: some View {
@@ -129,12 +130,6 @@ struct MenuContentView: View {
         .frame(maxWidth: .infinity, minHeight: 160)
     }
 
-    private func openDetails() {
-        NSApp.activate(ignoringOtherApps: true)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            openWindow(id: "details")
-        }
-    }
 }
 
 struct DetailedControlsView: View {
@@ -165,6 +160,8 @@ struct DetailedControlsView: View {
                     }
                     .buttonStyle(.bordered)
                 }
+                .padding(12)
+                .homeGlass(cornerRadius: 18)
 
                 if store.isScanning && store.lights.isEmpty {
                     VStack(spacing: 12) {
@@ -219,7 +216,6 @@ struct DetailedControlsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minWidth: 760, minHeight: 650)
-        .background(Color(nsColor: .windowBackgroundColor))
     }
 }
 
@@ -313,7 +309,7 @@ private struct QuickLightRow: View {
                 .labelsHidden().toggleStyle(.switch).controlSize(.mini)
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+        .homeGlass(cornerRadius: 10)
     }
 }
 
@@ -329,7 +325,8 @@ private struct ScenePresetsView: View {
                         .font(.system(size: compact ? 10 : 12, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, compact ? 7 : 10)
-                        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9))
+                        .padding(.horizontal, 7)
+                        .homeGlass(cornerRadius: 9)
                 }
                 .buttonStyle(.plain)
             }
@@ -426,7 +423,7 @@ private struct LightCard: View {
             }
         }
         .padding(11)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 13))
+        .homeGlass(cornerRadius: 13)
         .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.primary.opacity(0.045), lineWidth: 1))
         .opacity(light.isOn ? 1 : 0.72)
     }
