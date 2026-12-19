@@ -1,6 +1,7 @@
 import Foundation
 
 enum AppLanguage: String, CaseIterable, Identifiable {
+    case system = "system"
     case turkish = "tr"
     case english = "en"
     case french = "fr"
@@ -8,19 +9,34 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var displayName: String {
         switch self {
-        case .turkish: "Türkçe"
-        case .english: "English"
-        case .french: "Français"
+        case .system:
+            let systemLanguage = Self.systemDefault
+            return "\(systemLanguage.text("Sistem dili")) (\(systemLanguage.displayName))"
+        case .turkish: return "Türkçe"
+        case .english: return "English"
+        case .french: return "Français"
         }
     }
 
     static var saved: AppLanguage {
-        AppLanguage(rawValue: UserDefaults.standard.string(forKey: "appLanguage") ?? "tr") ?? .turkish
+        guard let value = UserDefaults.standard.string(forKey: "appLanguage") else { return .system }
+        return AppLanguage(rawValue: value) ?? .system
+    }
+
+    static var systemDefault: AppLanguage {
+        let identifier = Locale.preferredLanguages.first ?? Locale.current.identifier
+        let code = Locale(identifier: identifier).language.languageCode?.identifier ?? "en"
+        return AppLanguage(rawValue: code) ?? .english
+    }
+
+    var resolved: AppLanguage {
+        self == .system ? Self.systemDefault : self
     }
 
     func text(_ key: String) -> String {
         guard let translations = translations[key] else { return key }
-        switch self {
+        switch resolved {
+        case .system: return translations.1
         case .turkish: return translations.0
         case .english: return translations.1
         case .french: return translations.2
@@ -28,12 +44,13 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     }
 
     func format(_ key: String, _ arguments: CVarArg...) -> String {
-        String(format: text(key), locale: Locale(identifier: rawValue), arguments: arguments)
+        String(format: text(key), locale: Locale(identifier: resolved.rawValue), arguments: arguments)
     }
 }
 
 private let translations: [String: (String, String, String)] = [
     "Home Light Control": ("Home Light Control", "Home Light Control", "Home Light Control"),
+    "Sistem dili": ("Sistem dili", "System language", "Langue du système"),
     "Ampul kontrolleri": ("Ampul kontrolleri", "Light controls", "Commandes des lumières"),
     "Ayrıntılı kontroller": ("Ayrıntılı kontroller", "Detailed controls", "Commandes détaillées"),
     "Renk ve ayrıntılı kontroller": ("Renk ve ayrıntılı kontroller", "Color and detailed controls", "Couleurs et commandes détaillées"),
@@ -114,5 +131,5 @@ private let translations: [String: (String, String, String)] = [
 
 func L(_ key: String, _ language: AppLanguage) -> String { language.text(key) }
 func LF(_ key: String, _ language: AppLanguage, _ arguments: CVarArg...) -> String {
-    String(format: language.text(key), locale: Locale(identifier: language.rawValue), arguments: arguments)
+    String(format: language.text(key), locale: Locale(identifier: language.resolved.rawValue), arguments: arguments)
 }

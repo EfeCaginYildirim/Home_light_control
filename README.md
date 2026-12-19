@@ -9,7 +9,7 @@ A native macOS menu bar app for controlling smart lights. The menu bar popover h
 
 To connect Home Assistant, open the main app window → **Settings** → **Home Assistant connection**. Enter the server URL (for example `http://homeassistant.local:8123`) and a long-lived access token from your Home Assistant profile. The app reads light entities and sends power, brightness, RGB color, and color-temperature actions through Home Assistant's REST API.
 
-The app interface can be set to Turkish, English, or French in the main window's **Settings → General** section.
+The app interface defaults to the macOS system language (Turkish, English, or French). You can also choose a fixed language in the main window's **Settings → General** section, or select **System language** to follow macOS again. Native color controls use the system's preferred language.
 
 ## Build and install
 
