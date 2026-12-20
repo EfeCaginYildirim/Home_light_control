@@ -1,0 +1,75 @@
+# Changelog
+
+All notable changes to Home Light Control (formerly WiZ Kontrol) are listed here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
+project uses [Semantic Versioning](https://semver.org/).
+
+The user-facing (Turkish) release notes shipped with each Sparkle update are kept
+in [`docs/release-notes/`](docs/release-notes/).
+
+## [Unreleased]
+
+### Changed
+- Sources moved from the repository root into `Sources/`: a UI-free
+  `WiZKontrolCore` library (model, WiZ/Home Assistant networking, Keychain,
+  localization, `LightStore`) and the `WiZKontrol` app target (AppKit/SwiftUI
+  views, Sparkle).
+- Release notes moved to `docs/release-notes/`; this changelog added.
+
+### Added
+- XCTest target `WiZKontrolCoreTests` covering `WizClient`, `HomeAssistantClient`,
+  `LightStore` and `AppLanguage` (`swift test`).
+
+## [2.1.4] - 2026-12-19
+### Changed
+- Language selection can follow the macOS system language; native color panels
+  and system UI open in the macOS preferred language. ([notes](docs/release-notes/v2.1.4.md))
+
+## [2.1.3] - 2026-12-19
+### Fixed
+- The menu bar popover closes when clicking outside it, while the frontmost app
+  keeps focus and receives the click. ([notes](docs/release-notes/v2.1.3.md))
+
+## [2.1.2] - 2026-12-19
+### Fixed
+- Opening the quick controls no longer steals focus from the frontmost app; the
+  detailed window still takes focus. ([notes](docs/release-notes/v2.1.2.md))
+
+## [2.1.1] - 2026-12-19
+### Fixed
+- Glass effect that hid the content of light cards and quick-control rows;
+  controls now use readable translucent system material on all supported macOS
+  versions. ([notes](docs/release-notes/v2.1.1.md))
+
+## [2.1.0] - 2026-12-19
+### Changed
+- The popover closes when the detailed window opens and reopens when it closes.
+- Liquid Glass on macOS 26+, translucent material on earlier versions.
+  ([notes](docs/release-notes/v2.1.0.md))
+
+## [2.0.0] - 2026-12-19
+### Added
+- Home Assistant connection for other brands' lights; the access token is stored
+  in the Keychain.
+- Turkish, English and French UI.
+### Changed
+- Renamed to Home Light Control with a new app icon; color and detailed controls
+  open the main window. ([notes](docs/release-notes/v2.0.0.md))
+
+## [1.2.0] - 2026-12-19
+### Added
+- Visible "check for updates" buttons in the menu bar and detail window.
+- Rename lights from the pencil button on each card (stored on this Mac).
+  ([notes](docs/release-notes/v1.2.0.md))
+
+## [1.1.0] - 2026-12-18
+### Changed
+- Detailed per-light color, brightness and white-temperature controls moved to a
+  regular window; the menu bar keeps quick power and Relax/Focus/Night scenes.
+  ([notes](docs/release-notes/v1.1.0.md))
+
+## [1.0.0] - 2026-12-18
+### Added
+- First release: WiZ discovery on the local network; power, brightness, color,
+  white temperature and scenes; signed-command key import from the WiZ JSON
+  export; in-app Sparkle updates. ([notes](docs/release-notes/v1.0.0.md))
