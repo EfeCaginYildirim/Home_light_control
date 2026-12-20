@@ -7,6 +7,10 @@ private struct PilotCall: Equatable {
     let signingKey: String?
 }
 
+private func currentQueueLabel() -> String {
+    String(cString: __dispatch_queue_get_label(nil))
+}
+
 private struct ServiceCall {
     let server: String
     let token: String
@@ -202,6 +206,33 @@ final class LightStoreTests: XCTestCase {
 
         await waitUntil { store.statusIsError }
         XCTAssertEqual(store.statusMessage, L("Ampul yanıt vermedi. Wi-Fi bağlantısını kontrol edip yeniden dene.", .turkish))
+    }
+
+    /// Blocking UDP calls must not run on Swift's cooperative thread pool,
+    /// otherwise a few silent bulbs starve every other async task in the app.
+    func testBlockingWiZCallsRunOnDedicatedQueue() async {
+        let queues = Recorder<String>()
+        let store = LightStore(
+            dependencies: LightStoreDependencies(
+                discoverWiz: {
+                    queues.append(currentQueueLabel())
+                    return [makeLight(id: "aa")]
+                },
+                setPilot: { _, _, _ in queues.append(currentQueueLabel()) },
+                discoverHomeAssistant: { _, _ in [] },
+                callHomeAssistant: { _, _, _, _, _ in },
+                secrets: secrets
+            ),
+            defaults: defaults,
+            autoScan: false
+        )
+
+        store.scan()
+        await waitUntil { !store.isScanning }
+        store.setPower(store.lights[0], isOn: true)
+        await waitUntil { queues.values.count == 2 }
+
+        XCTAssertEqual(queues.values, [BlockingIO.queueLabel, BlockingIO.queueLabel])
     }
 
     // MARK: settings
