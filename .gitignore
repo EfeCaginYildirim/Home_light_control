@@ -1,7 +1,16 @@
+# SwiftPM / Xcode build output
 .build/
 .build-*/
 build/
 DerivedData/
+.swiftpm/
 *.dSYM/
 *.xcuserstate
+xcuserdata/
+
+# Release artifacts (DMG, appcast) produced by build-release.sh; published on GitHub Releases
 release-v*/
+*.dmg
+
+# macOS
+.DS_Store
