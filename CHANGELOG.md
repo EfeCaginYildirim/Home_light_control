@@ -9,6 +9,14 @@ in [`docs/release-notes/`](docs/release-notes/).
 
 ## [Unreleased]
 
+### Security
+- Home Assistant URLs containing credentials, a query or a fragment are
+  rejected; the settings show a warning when the URL uses plain http.
+- Home Assistant error pages are trimmed to 200 characters in the status line.
+- The WiZ signing key parser only accepts hexadecimal digits.
+- Keychain items are updated in place, so a failed save no longer deletes the
+  stored secret.
+
 ### Changed
 - The signing key and Home Assistant token are read from the Keychain once and
   cached, instead of on every command.
