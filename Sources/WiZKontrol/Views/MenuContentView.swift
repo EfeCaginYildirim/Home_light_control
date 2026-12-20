@@ -264,7 +264,11 @@ private struct ConnectionSettingsContent: View {
                     Text(L("Bu uyarı, WiZ evinin doğrulanmış yerel komut istediğini gösterir. WiZ uygulamasında Settings → Current Home → Integrations → Local integrations bölümünden bağlantı oluştur; bağlantıyı tarayıcıda açıp JSON dosyasını indir.", store.language))
                         .font(.system(size: 10)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button { store.importSigningKeyFile() } label: {
+                    Button {
+                        if let url = SigningKeyFilePicker.chooseFile(language: store.language) {
+                            store.importSigningKey(from: url)
+                        }
+                    } label: {
                         Label(L("WiZ JSON dosyasını içe aktar", store.language), systemImage: "square.and.arrow.down")
                             .font(.system(size: 10, weight: .semibold))
                     }

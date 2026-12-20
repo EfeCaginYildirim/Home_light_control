@@ -1,8 +1,5 @@
 import Foundation
 import Combine
-import Security
-import AppKit
-import UniformTypeIdentifiers
 
 @MainActor
 final class LightStore: ObservableObject {
@@ -166,16 +163,7 @@ final class LightStore: ObservableObject {
         }
     }
 
-    func importSigningKeyFile() {
-        let panel = NSOpenPanel()
-        panel.title = L("WiZ yerel entegrasyon dosyasını seç", language)
-        panel.message = L("WiZ uygulamasından indirilen ev dışa aktarım JSON dosyasını seç.", language)
-        panel.allowedContentTypes = [.json]
-        panel.allowsOtherFileTypes = true
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+    func importSigningKey(from url: URL) {
         let hasScope = url.startAccessingSecurityScopedResource()
         defer { if hasScope { url.stopAccessingSecurityScopedResource() } }
         do {
@@ -259,35 +247,4 @@ private func findSigningKey(in value: Any) -> String? {
         }
     }
     return nil
-}
-
-private enum KeychainStore {
-    static let wizService = "com.codex.wiz-kontrol"
-    static let wizAccount = "udp-signing-key"
-    static let homeAssistantService = "com.codex.home-light-control"
-    static let homeAssistantAccount = "home-assistant-token"
-
-    static func read(service: String, account: String) -> String? {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: service,
-                                    kSecAttrAccount as String: account,
-                                    kSecReturnData as String: true,
-                                    kSecMatchLimit as String: kSecMatchLimitOne]
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    static func save(_ value: String?, service: String, account: String) throws {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: service,
-                                    kSecAttrAccount as String: account]
-        SecItemDelete(query as CFDictionary)
-        guard let value else { return }
-        var item = query
-        item[kSecValueData as String] = Data(value.utf8)
-        let status = SecItemAdd(item as CFDictionary, nil)
-        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
-    }
 }
