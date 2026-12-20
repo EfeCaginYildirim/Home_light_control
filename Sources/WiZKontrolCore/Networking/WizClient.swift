@@ -46,12 +46,15 @@ struct BSDWizTransport: WizTransport {
     var timeoutMilliseconds: Int32 = 1100
 
     func request(ip: String, payload: Data) throws -> Data {
+        let target = try BSDSocket.address(ip: ip, port: port)
         let fd = try BSDSocket.make(broadcast: false)
         defer { close(fd) }
-        BSDSocket.setReceiveTimeout(fd, milliseconds: timeoutMilliseconds)
-        let target = BSDSocket.address(ip: ip, port: port)
-        BSDSocket.send(payload, through: fd, to: target)
-        guard let (data, _) = BSDSocket.receive(from: fd) else { throw WizConnectionError.timeout }
+        try BSDSocket.setReceiveTimeout(fd, milliseconds: timeoutMilliseconds)
+        // Connecting a UDP socket makes the kernel drop datagrams from any
+        // other address, so only the bulb we asked can answer.
+        try BSDSocket.connect(fd, to: target)
+        try BSDSocket.send(payload, through: fd, to: nil)
+        guard let (data, _) = try BSDSocket.receive(from: fd) else { throw WizConnectionError.timeout }
         return data
     }
 }
@@ -147,17 +150,17 @@ enum WizClient {
     static func discover() throws -> [SmartLight] {
         let fd = try BSDSocket.make(broadcast: true)
         defer { close(fd) }
-        BSDSocket.setReceiveTimeout(fd, milliseconds: 300)
+        try BSDSocket.setReceiveTimeout(fd, milliseconds: 300)
 
-        let destination = BSDSocket.address(ip: "255.255.255.255", port: WizProtocol.port)
+        let destination = try BSDSocket.address(ip: "255.255.255.255", port: WizProtocol.port)
         var found: [String: SmartLight] = [:]
         let endTime = Date().addingTimeInterval(3.2)
 
         while Date() < endTime {
-            BSDSocket.send(WizProtocol.discoveryRequest, through: fd, to: destination)
+            try BSDSocket.send(WizProtocol.discoveryRequest, through: fd, to: destination)
             let roundEnd = Date().addingTimeInterval(0.9)
             while Date() < roundEnd {
-                guard let (data, address) = BSDSocket.receive(from: fd),
+                guard let (data, address) = try BSDSocket.receive(from: fd),
                       let light = WizProtocol.parseDiscoveryReply(data, ip: BSDSocket.ip(of: address)) else { continue }
                 found[light.id] = light
             }
@@ -170,10 +173,19 @@ enum WizClient {
 
     /// Copies each light's live state (power, brightness, color, temperature) from `readState`;
     /// lights whose state cannot be read keep their discovery defaults.
+    /// Reads run in parallel so N silent bulbs cost one timeout, not N.
     static func refreshStates(of lights: [SmartLight], readState: (String) throws -> SmartLight) -> [SmartLight] {
-        lights.map { light in
+        var states = [SmartLight?](repeating: nil, count: lights.count)
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: lights.count) { index in
+            guard let ipAddress = lights[index].ipAddress, let state = try? readState(ipAddress) else { return }
+            lock.lock()
+            states[index] = state
+            lock.unlock()
+        }
+        return zip(lights, states).map { light, state in
             var updated = light
-            if let ipAddress = light.ipAddress, let state = try? readState(ipAddress) {
+            if let state {
                 updated.isOn = state.isOn
                 updated.brightness = state.brightness
                 updated.red = state.red
@@ -220,32 +232,52 @@ enum BSDSocket {
         return fd
     }
 
-    static func setReceiveTimeout(_ fd: Int32, milliseconds: Int32) {
-        var timeout = timeval(tv_sec: 0, tv_usec: Int32(milliseconds * 1000))
-        _ = setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+    static func setReceiveTimeout(_ fd: Int32, milliseconds: Int32) throws {
+        // tv_usec must stay below 1_000_000, or setsockopt fails with EDOM.
+        var timeout = timeval(tv_sec: Int(milliseconds / 1000), tv_usec: Int32(milliseconds % 1000) * 1000)
+        guard setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size)) == 0 else {
+            throw lastError()
+        }
     }
 
-    static func address(ip: String, port: UInt16) -> sockaddr_in {
+    /// Builds an IPv4 address; rejects anything that is not a dotted-quad literal.
+    static func address(ip: String, port: UInt16) throws -> sockaddr_in {
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
         address.sin_port = port.bigEndian
-        address.sin_addr = in_addr(s_addr: inet_addr(ip))
+        guard inet_pton(AF_INET, ip, &address.sin_addr) == 1 else {
+            throw WizConnectionError.socket("Invalid IPv4 address: \(ip)")
+        }
         return address
     }
 
-    static func send(_ data: Data, through fd: Int32, to address: sockaddr_in) {
-        var destination = address
-        data.withUnsafeBytes { bytes in
-            withUnsafePointer(to: &destination) { pointer in
-                _ = pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { socketAddress in
+    static func connect(_ fd: Int32, to address: sockaddr_in) throws {
+        var target = address
+        let result = withUnsafePointer(to: &target) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { socketAddress in
+                Darwin.connect(fd, socketAddress, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard result == 0 else { throw lastError() }
+    }
+
+    /// Sends a datagram; `address` is nil for a connected socket.
+    static func send(_ data: Data, through fd: Int32, to address: sockaddr_in?) throws {
+        let sent: Int = data.withUnsafeBytes { bytes in
+            guard var destination = address else { return Darwin.send(fd, bytes.baseAddress, bytes.count, 0) }
+            return withUnsafePointer(to: &destination) { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { socketAddress in
                     Darwin.sendto(fd, bytes.baseAddress, bytes.count, 0, socketAddress, socklen_t(MemoryLayout<sockaddr_in>.size))
                 }
             }
         }
+        guard sent >= 0 else { throw lastError() }
     }
 
-    static func receive(from fd: Int32) -> (Data, sockaddr_in)? {
+    /// Returns nil when the receive timeout expires; throws on real socket errors
+    /// (e.g. network down, ICMP port unreachable on a connected socket).
+    static func receive(from fd: Int32) throws -> (Data, sockaddr_in)? {
         var buffer = [UInt8](repeating: 0, count: 8192)
         var source = sockaddr_in()
         var sourceLength = socklen_t(MemoryLayout<sockaddr_in>.size)
@@ -256,8 +288,16 @@ enum BSDSocket {
                 }
             }
         }
+        if received < 0 {
+            if errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR { return nil }
+            throw lastError()
+        }
         guard received > 0 else { return nil }
         return (Data(buffer.prefix(Int(received))), source)
+    }
+
+    private static func lastError() -> WizConnectionError {
+        .socket(String(cString: strerror(errno)))
     }
 
     static func ip(of address: sockaddr_in) -> String {
