@@ -28,7 +28,10 @@ final class LightStoreTests: XCTestCase {
     private var serviceCalls: Recorder<ServiceCall>!
     private var wizLights: [SmartLight] = []
     private var homeAssistantResult: Result<[SmartLight], Error> = .success([])
-    private var pilotError: Error?
+    private var wizError: Error = WizConnectionError.noDevices
+    private var homeAssistantServers: Recorder<String>!
+    /// Decides how each fake setPilot call behaves; nil means success.
+    private var pilotHandler: (@Sendable (PilotCall) throws -> Void)?
 
     override func setUp() async throws {
         suiteName = "LightStoreTests-\(UUID().uuidString)"
@@ -39,7 +42,9 @@ final class LightStoreTests: XCTestCase {
         serviceCalls = Recorder()
         wizLights = []
         homeAssistantResult = .success([])
-        pilotError = nil
+        wizError = WizConnectionError.noDevices
+        homeAssistantServers = Recorder()
+        pilotHandler = nil
     }
 
     override func tearDown() async throws {
@@ -49,19 +54,25 @@ final class LightStoreTests: XCTestCase {
     private func makeStore() -> LightStore {
         let wiz = wizLights
         let homeAssistant = homeAssistantResult
-        let pilotError = pilotError
+        let wizError = wizError
+        let homeAssistantServers = homeAssistantServers!
+        let pilotHandler = pilotHandler
         let pilotCalls = pilotCalls!
         let serviceCalls = serviceCalls!
         let dependencies = LightStoreDependencies(
             discoverWiz: {
-                if wiz.isEmpty { throw WizConnectionError.noDevices }
+                if wiz.isEmpty { throw wizError }
                 return wiz
             },
             setPilot: { ip, parameters, key in
-                pilotCalls.append(PilotCall(ip: ip, parameters: parameters, signingKey: key))
-                if let pilotError { throw pilotError }
+                let call = PilotCall(ip: ip, parameters: parameters, signingKey: key)
+                pilotCalls.append(call)
+                try pilotHandler?(call)
             },
-            discoverHomeAssistant: { _, _ in try homeAssistant.get() },
+            discoverHomeAssistant: { server, _ in
+                homeAssistantServers.append(server)
+                return try homeAssistant.get()
+            },
             callHomeAssistant: { server, token, entityID, service, data in
                 serviceCalls.append(ServiceCall(server: server, token: token, entityID: entityID, service: service, data: data))
             },
@@ -198,7 +209,7 @@ final class LightStoreTests: XCTestCase {
     }
 
     func testFailedCommandShowsLocalizedError() async {
-        pilotError = WizConnectionError.timeout
+        pilotHandler = { _ in throw WizConnectionError.timeout }
         wizLights = [makeLight(id: "aa")]
         let store = await scannedStore()
 
@@ -233,6 +244,131 @@ final class LightStoreTests: XCTestCase {
         await waitUntil { queues.values.count == 2 }
 
         XCTAssertEqual(queues.values, [BlockingIO.queueLabel, BlockingIO.queueLabel])
+    }
+
+    // MARK: consistency
+
+    func testScanUsesSavedHomeAssistantURLNotUnsavedDraft() async throws {
+        try configureHomeAssistant(server: "http://saved.local:8123")
+        let store = makeStore()
+        store.homeAssistantURLDraft = "http://typing-in-progress"
+
+        store.scan()
+        await waitUntil { !store.isScanning }
+
+        XCTAssertEqual(homeAssistantServers.values, ["http://saved.local:8123"])
+    }
+
+    func testWiZSocketErrorIsReportedWhileOtherLightsStay() async throws {
+        try configureHomeAssistant()
+        wizError = WizConnectionError.socket("Network is down")
+        homeAssistantResult = .success([makeLight(id: "ha:light.desk", provider: .homeAssistant)])
+
+        let store = await scannedStore()
+
+        XCTAssertEqual(store.lights.map(\.id), ["ha:light.desk"])
+        XCTAssertTrue(store.statusIsError)
+        XCTAssertEqual(store.statusMessage, LF("Ağ bağlantısı kurulamadı: %@", .turkish, "Network is down"))
+    }
+
+    func testNoWiZDevicesIsNotAnError() async {
+        let store = await scannedStore()
+        XCTAssertFalse(store.statusIsError)
+    }
+
+    func testFailedCommandRollsBackOptimisticState() async {
+        pilotHandler = { _ in throw WizConnectionError.timeout }
+        wizLights = [makeLight(id: "aa", isOn: false)]
+        let store = await scannedStore()
+
+        store.setPower(store.lights[0], isOn: true)
+        XCTAssertTrue(store.lights[0].isOn)
+
+        await waitUntil { store.statusIsError }
+        XCTAssertFalse(store.lights[0].isOn, "failed command should restore the previous state")
+    }
+
+    func testFailedOlderCommandDoesNotRollBackNewerOne() async {
+        let slowFailure = Recorder<Int>()
+        pilotHandler = { call in
+            if call.parameters.contains(.integer("dimming", 20)) {
+                Thread.sleep(forTimeInterval: 0.3)
+                slowFailure.append(1)
+                throw WizConnectionError.timeout
+            }
+        }
+        wizLights = [makeLight(id: "aa")]
+        let store = await scannedStore()
+
+        store.setBrightness(store.lights[0], value: 20, commit: true)
+        store.setBrightness(store.lights[0], value: 80, commit: true)
+
+        await waitUntil { slowFailure.values.count == 1 }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(store.lights[0].brightness, 80)
+    }
+
+    func testSuccessForOneLightKeepsAnotherLightsError() async {
+        pilotHandler = { call in
+            if call.ip == "10.0.0.1" { throw WizConnectionError.timeout }
+        }
+        wizLights = [makeLight(id: "a", ip: "10.0.0.1"), makeLight(id: "b", ip: "10.0.0.2")]
+        let store = await scannedStore()
+
+        store.setPower(store.lights[0], isOn: true)
+        await waitUntil { store.statusIsError }
+        store.setPower(store.lights[1], isOn: true)
+        await waitUntil { self.pilotCalls.values.count == 2 }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+
+        XCTAssertTrue(store.statusIsError)
+        XCTAssertNotNil(store.statusMessage)
+    }
+
+    func testSecretsAreCachedInsteadOfReadPerCommand() async {
+        wizLights = [makeLight(id: "a", ip: "10.0.0.1"), makeLight(id: "b", ip: "10.0.0.2")]
+        let store = await scannedStore()
+        let readsBefore = secrets.readCount
+
+        store.setAllPower(true)
+        store.setAllPower(false)
+        await waitUntil { self.pilotCalls.values.count == 4 }
+
+        XCTAssertEqual(secrets.readCount, readsBefore)
+    }
+
+    func testSavedSigningKeyIsUsedByLaterCommands() async {
+        wizLights = [makeLight(id: "a")]
+        let store = await scannedStore()
+        store.signingKeyDraft = "00112233445566778899aabbccddeeff"
+        store.saveSigningKey()
+
+        store.setPower(store.lights[0], isOn: true)
+
+        await waitUntil { self.pilotCalls.values.count == 1 }
+        XCTAssertEqual(pilotCalls.values.first?.signingKey, "00112233445566778899aabbccddeeff")
+    }
+
+    func testImportReportsInvalidKeyFormatDistinctlyFromMissingKey() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        try json(["udp_signing_key": "abc"]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let store = makeStore()
+        store.importSigningKey(from: url)
+
+        XCTAssertEqual(store.statusMessage, L("WiZ bağlantı anahtarı geçersiz. Anahtar 32 karakterlik onaltılık bir değer olmalı.", .turkish))
+    }
+
+    func testFailedDisconnectIsReported() async throws {
+        try configureHomeAssistant()
+        let store = makeStore()
+        secrets.failSaves = true
+
+        store.disconnectHomeAssistant()
+
+        XCTAssertTrue(store.statusIsError)
+        await waitUntil { !store.isScanning }
     }
 
     // MARK: settings

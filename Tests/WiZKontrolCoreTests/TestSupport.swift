@@ -21,10 +21,17 @@ final class Recorder<Value>: @unchecked Sendable {
 final class InMemorySecretStore: SecretStore, @unchecked Sendable {
     private let lock = NSLock()
     private var items: [String: String] = [:]
+    private var reads = 0
     var failSaves = false
+
+    var readCount: Int {
+        lock.lock(); defer { lock.unlock() }
+        return reads
+    }
 
     func read(service: String, account: String) -> String? {
         lock.lock(); defer { lock.unlock() }
+        reads += 1
         return items["\(service)/\(account)"]
     }
 
