@@ -45,7 +45,7 @@ public final class LightStore: ObservableObject {
         let token = dependencies.secrets.read(service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount) ?? ""
 
         let dependencies = dependencies
-        let wizTask = Task.detached(priority: .userInitiated) { try? dependencies.discoverWiz() }
+        let wizTask = Task.detached(priority: .userInitiated) { try? await BlockingIO.run(dependencies.discoverWiz) }
         let homeAssistantTask = Task.detached(priority: .userInitiated) { () -> Result<[SmartLight], HomeAssistantError>? in
             guard !server.isEmpty, !token.isEmpty else { return nil }
             do { return .success(try await dependencies.discoverHomeAssistant(server, token)) }
@@ -201,9 +201,9 @@ public final class LightStore: ObservableObject {
         Task { [weak self] in
             do {
                 if light.provider == .wiz {
-                    try await Task.detached(priority: .userInitiated) {
+                    try await BlockingIO.run {
                         try dependencies.setPilot(light.ipAddress ?? "", parameters, signingKey)
-                    }.value
+                    }
                 } else {
                     try await dependencies.callHomeAssistant(server, token, light.nativeID, service, data)
                 }
