@@ -20,17 +20,26 @@ enum WizConnectionError: LocalizedError {
     case noDevices
     case timeout
     case invalidResponse
-    case rejected(String)
+    /// The WiZ home requires signed commands but no signing key is saved.
+    case signedCommandsRequired
+    /// The bulb refused the saved signing key.
+    case keyRejected
+    /// Any other error reported by the bulb, with its message if it sent one.
+    case device(String?)
     case signingKey
 
-    var errorDescription: String? {
+    var errorDescription: String? { message(language: .system) }
+
+    func message(language: AppLanguage) -> String {
         switch self {
-        case .socket(let message): return "Ağ bağlantısı kurulamadı: \(message)"
-        case .noDevices: return "WiZ ampul bulunamadı. Mac ve ampuller aynı Wi-Fi ağında olmalı."
-        case .timeout: return "Ampul yanıt vermedi. Wi-Fi bağlantısını kontrol edip yeniden dene."
-        case .invalidResponse: return "Ampulden anlaşılmayan bir yanıt geldi."
-        case .rejected(let message): return message
-        case .signingKey: return "WiZ bağlantı anahtarı geçersiz. Anahtar 32 karakterlik onaltılık bir değer olmalı."
+        case .socket(let detail): LF("Ağ bağlantısı kurulamadı: %@", language, detail)
+        case .noDevices: L("WiZ ampul bulunamadı. Mac ve ampuller aynı Wi-Fi ağında olmalı.", language)
+        case .timeout: L("Ampul yanıt vermedi. Wi-Fi bağlantısını kontrol edip yeniden dene.", language)
+        case .invalidResponse: L("Ampulden anlaşılmayan bir yanıt geldi.", language)
+        case .signedCommandsRequired: L("WiZ evin imzalı komut istiyor.", language)
+        case .keyRejected: L("WiZ anahtarı reddedildi.", language)
+        case .device(let detail): detail ?? L("Ampul komutu kabul etmedi.", language)
+        case .signingKey: L("WiZ bağlantı anahtarı geçersiz. Anahtar 32 karakterlik onaltılık bir değer olmalı.", language)
         }
     }
 }
@@ -84,12 +93,10 @@ enum WizProtocol {
         guard let error = root["error"] as? [String: Any] else { return }
         let code = error["code"] as? Int ?? 0
         if code == -32602 || code == -32605 {
-            if signingKey == nil || signingKey?.isEmpty == true {
-                throw WizConnectionError.rejected("Ampuller bulundu; WiZ evin imzalı komut istiyor. Bağlantı ayarlarından WiZ dışa aktarım JSON dosyasını içe aktar.")
-            }
-            throw WizConnectionError.rejected("WiZ anahtarı reddedildi. WiZ uygulamasından güncel dışa aktarım JSON dosyasını alıp yeniden içe aktar.")
+            let hasKey = !(signingKey ?? "").isEmpty
+            throw hasKey ? WizConnectionError.keyRejected : WizConnectionError.signedCommandsRequired
         }
-        throw WizConnectionError.rejected(error["message"] as? String ?? "Ampul komutu kabul etmedi.")
+        throw WizConnectionError.device(error["message"] as? String)
     }
 
     static func parsePilot(_ reply: Data, ip: String) throws -> SmartLight {

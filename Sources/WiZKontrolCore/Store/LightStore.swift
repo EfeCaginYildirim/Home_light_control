@@ -140,19 +140,14 @@ public final class LightStore: ObservableObject {
         for light in lights { setPower(light, isOn: isOn) }
     }
 
-    public func scene(_ name: String) {
+    public func scene(_ preset: ScenePreset) {
         for light in lights {
-            switch name {
-            case "Rahatla":
-                update(light.id) { $0.isOn = true; $0.temperature = 2700; $0.brightness = 55 }
-                send(light, parameters: [.bool("state", true), .integer("temp", 2700), .integer("dimming", 55)], data: sceneData(light, kelvin: 2700, brightness: 55))
-            case "Odak":
-                update(light.id) { $0.isOn = true; $0.temperature = 5000; $0.brightness = 100 }
-                send(light, parameters: [.bool("state", true), .integer("temp", 5000), .integer("dimming", 100)], data: sceneData(light, kelvin: 5000, brightness: 100))
-            default:
-                update(light.id) { $0.isOn = true; $0.temperature = 2400; $0.brightness = 12 }
-                send(light, parameters: [.bool("state", true), .integer("temp", 2400), .integer("dimming", 12)], data: sceneData(light, kelvin: 2400, brightness: 12))
-            }
+            update(light.id) { $0.isOn = true; $0.temperature = Double(preset.kelvin); $0.brightness = Double(preset.brightness) }
+            send(
+                light,
+                parameters: [.bool("state", true), .integer("temp", preset.kelvin), .integer("dimming", preset.brightness)],
+                data: sceneData(light, kelvin: preset.kelvin, brightness: preset.brightness)
+            )
         }
     }
 
@@ -301,21 +296,11 @@ public final class LightStore: ObservableObject {
 }
 
 private func localizedErrorMessage(_ error: Error, language: AppLanguage) -> String {
-    if let error = error as? HomeAssistantError { return error.message(language: language) }
-    if let error = error as? WizConnectionError {
-        switch error {
-        case .socket(let detail): return LF("Ağ bağlantısı kurulamadı: %@", language, detail)
-        case .noDevices: return L("WiZ ampul bulunamadı. Mac ve ampuller aynı Wi-Fi ağında olmalı.", language)
-        case .timeout: return L("Ampul yanıt vermedi. Wi-Fi bağlantısını kontrol edip yeniden dene.", language)
-        case .invalidResponse: return L("Ampulden anlaşılmayan bir yanıt geldi.", language)
-        case .signingKey: return L("WiZ bağlantı anahtarı geçersiz. Anahtar 32 karakterlik onaltılık bir değer olmalı.", language)
-        case .rejected(let detail):
-            if detail.contains("imzalı komut") { return L("WiZ evin imzalı komut istiyor.", language) }
-            if detail.contains("WiZ anahtarı reddedildi") { return L("WiZ anahtarı reddedildi.", language) }
-            return detail
-        }
+    switch error {
+    case let error as HomeAssistantError: error.message(language: language)
+    case let error as WizConnectionError: error.message(language: language)
+    default: error.localizedDescription
     }
-    return error.localizedDescription
 }
 
 private func findSigningKey(in value: Any) -> String? {

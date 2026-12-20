@@ -7,7 +7,7 @@ struct ScenePresetsView: View {
 
     var body: some View {
         HStack(spacing: compact ? 8 : 9) {
-            ForEach(["Rahatla", "Odak", "Gece"], id: \.self) { scene in
+            ForEach(ScenePreset.allCases) { scene in
                 Button { store.scene(scene) } label: {
                     Text(title(for: scene))
                         .font(.system(size: compact ? 10 : 12, weight: .semibold))
@@ -21,11 +21,13 @@ struct ScenePresetsView: View {
         }
     }
 
-    private func title(for scene: String) -> String {
+    private func title(for scene: ScenePreset) -> String {
+        let symbol: String
         switch scene {
-        case "Rahatla": return "☀︎  \(L(scene, store.language))"
-        case "Odak": return "◉  \(L(scene, store.language))"
-        default: return "☾  \(L(scene, store.language))"
+        case .relax: symbol = "☀︎"
+        case .focus: symbol = "◉"
+        case .night: symbol = "☾"
         }
+        return "\(symbol)  \(scene.title(store.language))"
     }
 }
