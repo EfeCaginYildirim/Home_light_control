@@ -164,9 +164,16 @@ enum WizClient {
         }
 
         guard !found.isEmpty else { throw WizConnectionError.noDevices }
-        return found.values.sorted { ($0.ipAddress ?? "").localizedStandardCompare($1.ipAddress ?? "") == .orderedAscending }.map { light in
+        let sorted = found.values.sorted { ($0.ipAddress ?? "").localizedStandardCompare($1.ipAddress ?? "") == .orderedAscending }
+        return refreshStates(of: sorted) { try readState(ip: $0) }
+    }
+
+    /// Copies each light's live state (power, brightness, color, temperature) from `readState`;
+    /// lights whose state cannot be read keep their discovery defaults.
+    static func refreshStates(of lights: [SmartLight], readState: (String) throws -> SmartLight) -> [SmartLight] {
+        lights.map { light in
             var updated = light
-            if let ipAddress = light.ipAddress, let state = try? readState(ip: ipAddress) {
+            if let ipAddress = light.ipAddress, let state = try? readState(ipAddress) {
                 updated.isOn = state.isOn
                 updated.brightness = state.brightness
                 updated.red = state.red
