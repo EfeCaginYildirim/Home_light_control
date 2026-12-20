@@ -91,6 +91,19 @@ final class HomeAssistantClientTests: XCTestCase {
         }
     }
 
+    func testEndpointRejectsCredentialsQueryAndFragment() {
+        for server in ["https://user:pass@ha.example", "https://user@ha.example", "https://ha.example/?a=1", "https://ha.example/#x"] {
+            XCTAssertThrowsError(try HomeAssistantClient.endpoint(server: server, path: "api"), server) { error in
+                guard case HomeAssistantError.invalidURL = error else { return XCTFail("\(error)") }
+            }
+        }
+    }
+
+    func testEndpointKeepsBasePath() throws {
+        let url = try HomeAssistantClient.endpoint(server: "https://proxy.example/ha/", path: "api/states")
+        XCTAssertEqual(url.absoluteString, "https://proxy.example/ha/api/states")
+    }
+
     // MARK: requests
 
     func testDiscoverSendsBearerTokenToStatesEndpoint() async throws {
@@ -123,6 +136,31 @@ final class HomeAssistantClientTests: XCTestCase {
             XCTFail("expected error")
         } catch HomeAssistantError.server(let detail) {
             XCTAssertEqual(detail, "boom")
+        } catch { XCTFail("\(error)") }
+    }
+
+    func testLongServerErrorBodyIsTruncated() async {
+        let transport = FakeHTTPTransport()
+        transport.status = 502
+        transport.body = Data(("<html>" + String(repeating: "x", count: 5_000) + "</html>").utf8)
+        do {
+            _ = try await HomeAssistantClient.discover(server: "https://ha.example", token: "t", transport: transport)
+            XCTFail("expected error")
+        } catch HomeAssistantError.server(let detail) {
+            XCTAssertLessThanOrEqual(detail.count, 201)
+            XCTAssertTrue(detail.hasSuffix("…"))
+        } catch { XCTFail("\(error)") }
+    }
+
+    func testEmptyServerErrorBodyFallsBackToStatusCode() async {
+        let transport = FakeHTTPTransport()
+        transport.status = 503
+        transport.body = Data()
+        do {
+            _ = try await HomeAssistantClient.discover(server: "https://ha.example", token: "t", transport: transport)
+            XCTFail("expected error")
+        } catch HomeAssistantError.server(let detail) {
+            XCTAssertEqual(detail, "Request failed (503).")
         } catch { XCTFail("\(error)") }
     }
 

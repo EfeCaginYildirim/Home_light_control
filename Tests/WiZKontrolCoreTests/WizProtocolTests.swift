@@ -43,7 +43,8 @@ final class WizProtocolTests: XCTestCase {
     }
 
     func testSigningKeyMustBe16HexBytes() {
-        for badKey in ["abc", "zz112233445566778899aabbccddeeff", "0011223344556677"] {
+        for badKey in ["abc", "zz112233445566778899aabbccddeeff", "0011223344556677",
+                       "+0112233445566778899aabbccddeeff", "-0112233445566778899aabbccddeeff"] {
             XCTAssertThrowsError(try WizProtocol.setPilotBody(parameters: [], signingKey: badKey, timestamp: 0), badKey) { error in
                 guard case WizConnectionError.signingKey = error else { return XCTFail("\(error)") }
             }
