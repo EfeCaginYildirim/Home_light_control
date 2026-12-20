@@ -101,6 +101,13 @@ public final class LightStore: ObservableObject {
         }
     }
 
+    /// True when the Home Assistant URL being edited uses plain HTTP, so the
+    /// access token would travel unencrypted on the network.
+    public var homeAssistantURLIsInsecure: Bool {
+        let text = homeAssistantURLDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return URL(string: text)?.scheme?.lowercased() == "http"
+    }
+
     public func rename(_ id: String, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }

@@ -27,6 +27,13 @@ struct ConnectionSettingsContent: View {
                     SecureField(L("Erişim belirteci", store.language), text: $store.homeAssistantTokenDraft)
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
+                    if store.homeAssistantURLIsInsecure {
+                        Label(L("http bağlantısında erişim belirteci şifrelenmeden gönderilir. Mümkünse https kullan.", store.language),
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Text(L("Home Assistant profilinde Güvenlik bölümünden uzun ömürlü erişim belirteci oluştur.", store.language))
                         .font(.system(size: 10)).foregroundStyle(.tertiary)
                     HStack {
