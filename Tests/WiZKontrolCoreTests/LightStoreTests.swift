@@ -308,6 +308,71 @@ final class LightStoreTests: XCTestCase {
         XCTAssertEqual(store.lights[0].brightness, 80)
     }
 
+    /// Command 1 (power off) succeeds after command 2 (brightness) was sent;
+    /// command 2 then fails. The rollback must keep the confirmed power-off.
+    func testLateSuccessOfOlderCommandIsKeptWhenNewerCommandFails() async {
+        let release = DispatchSemaphore(value: 0)
+        pilotHandler = { call in
+            if call.parameters == [.bool("state", false)] {
+                release.wait()
+            } else {
+                throw WizConnectionError.timeout
+            }
+        }
+        wizLights = [makeLight(id: "aa", isOn: true)]
+        let store = await scannedStore()
+
+        store.setPower(store.lights[0], isOn: false)
+        await waitUntil { self.pilotCalls.values.count == 1 }
+        store.setBrightness(store.lights[0], value: 20, commit: true)
+        await waitUntil { store.statusIsError }
+        release.signal()
+        try? await Task.sleep(nanoseconds: 100_000_000)
+
+        store.setTemperature(store.lights[0], value: 4000, commit: true)
+        await waitUntil { self.pilotCalls.values.count == 3 }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+
+        XCTAssertFalse(store.lights[0].isOn, "power-off succeeded on the bulb; rollback must not turn it back on")
+        XCTAssertEqual(store.lights[0].brightness, 70)
+    }
+
+    /// An uncommitted slider value must not become 'confirmed' when another
+    /// command for the same light succeeds.
+    func testUncommittedSliderValueIsNotConfirmedByOtherCommand() async {
+        let failNext = Recorder<Bool>()
+        pilotHandler = { _ in if failNext.values.count == 1 { throw WizConnectionError.timeout } }
+        wizLights = [makeLight(id: "aa")]
+        let store = await scannedStore()
+
+        store.setBrightness(store.lights[0], value: 10, commit: false) // drag, not sent
+        store.setPower(store.lights[0], isOn: true)                    // succeeds
+        await waitUntil { self.pilotCalls.values.count == 1 }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+
+        failNext.append(true)
+        store.setTemperature(store.lights[0], value: 5000, commit: true) // fails -> rollback
+        await waitUntil { store.statusIsError }
+
+        XCTAssertTrue(store.lights[0].isOn)
+        XCTAssertEqual(store.lights[0].brightness, 70, "brightness 10 was never sent to the bulb")
+        XCTAssertEqual(store.lights[0].temperature, 3000)
+    }
+
+    func testScanRequestedDuringScanRunsAgainAfterward() async throws {
+        let store = makeStore()
+        store.scan()
+        try configureHomeAssistant()
+        store.homeAssistantURLDraft = "http://ha.local:8123"
+        store.homeAssistantTokenDraft = "tok"
+        homeAssistantResult = .success([makeLight(id: "ha:light.desk", provider: .homeAssistant)])
+
+        store.connectHomeAssistant() // while the first scan is still running
+
+        await waitUntil { self.homeAssistantServers.values.count == 1 && !store.isScanning }
+        XCTAssertEqual(homeAssistantServers.values, ["http://ha.local:8123"])
+    }
+
     func testSuccessForOneLightKeepsAnotherLightsError() async {
         pilotHandler = { call in
             if call.ip == "10.0.0.1" { throw WizConnectionError.timeout }
