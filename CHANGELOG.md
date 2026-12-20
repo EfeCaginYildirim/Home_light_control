@@ -10,6 +10,8 @@ in [`docs/release-notes/`](docs/release-notes/).
 ## [Unreleased]
 
 ### Changed
+- The signing key and Home Assistant token are read from the Keychain once and
+  cached, instead of on every command.
 - Sources moved from the repository root into `Sources/`: a UI-free
   `WiZKontrolCore` library (model, WiZ/Home Assistant networking, Keychain,
   localization, `LightStore`) and the `WiZKontrol` app target (AppKit/SwiftUI
@@ -22,6 +24,17 @@ in [`docs/release-notes/`](docs/release-notes/).
 - Invalid or missing bulb IPs fail immediately instead of being sent to the
   broadcast address; replies are only accepted from the bulb that was asked.
 - Network errors during discovery are reported instead of busy-looping.
+- Refresh uses the saved Home Assistant connection instead of an unsaved URL
+  being typed, so listed lights and sent commands use the same server.
+- WiZ network errors during a scan are shown instead of "No lights found";
+  Home Assistant lights still appear.
+- A failed command restores the light's last known state instead of leaving
+  the switch or slider in the wrong position; a later success for another
+  light no longer hides an earlier error.
+- Importing a WiZ JSON with a malformed key says so instead of "key not found";
+  a failed Keychain delete on Home Assistant disconnect is reported.
+- WiZ rejection messages ("signed commands required", "key rejected", device
+  errors) are translated in every language.
 - Blocking WiZ socket calls run on a dedicated queue, so offline bulbs no longer
   stall other async work; bulb states are read in parallel during a scan.
 
