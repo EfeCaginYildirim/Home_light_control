@@ -9,9 +9,19 @@ let package = Package(
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.6.4")
     ],
     targets: [
+        // UI-free core: model, networking (WiZ UDP, Home Assistant REST),
+        // persistence, localization and the LightStore view model.
+        .target(
+            name: "WiZKontrolCore",
+            path: "Sources/WiZKontrolCore"
+        ),
+        // Menu bar app: AppKit/SwiftUI views, app delegate and Sparkle.
         .executableTarget(
             name: "WiZKontrol",
-            dependencies: [.product(name: "Sparkle", package: "Sparkle")],
+            dependencies: [
+                "WiZKontrolCore",
+                .product(name: "Sparkle", package: "Sparkle")
+            ],
             path: "Sources/WiZKontrol"
         )
     ]

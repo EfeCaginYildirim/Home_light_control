@@ -1,5 +1,6 @@
 import AppKit
 import UniformTypeIdentifiers
+import WiZKontrolCore
 
 /// Presents the open panel for the WiZ local-integration export JSON.
 @MainActor

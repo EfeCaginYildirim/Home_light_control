@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Sparkle
+import WiZKontrolCore
 
 @MainActor
 final class HomeLightControlAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate {

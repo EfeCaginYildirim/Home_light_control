@@ -1,13 +1,13 @@
 import Foundation
 
-enum AppLanguage: String, CaseIterable, Identifiable {
+public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
     case system = "system"
     case turkish = "tr"
     case english = "en"
     case french = "fr"
 
-    var id: String { rawValue }
-    var displayName: String {
+    public var id: String { rawValue }
+    public var displayName: String {
         switch self {
         case .system:
             let systemLanguage = Self.systemDefault
@@ -18,22 +18,22 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         }
     }
 
-    static var saved: AppLanguage {
+    public static var saved: AppLanguage {
         guard let value = UserDefaults.standard.string(forKey: "appLanguage") else { return .system }
         return AppLanguage(rawValue: value) ?? .system
     }
 
-    static var systemDefault: AppLanguage {
+    public static var systemDefault: AppLanguage {
         let identifier = Locale.preferredLanguages.first ?? Locale.current.identifier
         let code = Locale(identifier: identifier).language.languageCode?.identifier ?? "en"
         return AppLanguage(rawValue: code) ?? .english
     }
 
-    var resolved: AppLanguage {
+    public var resolved: AppLanguage {
         self == .system ? Self.systemDefault : self
     }
 
-    func text(_ key: String) -> String {
+    public func text(_ key: String) -> String {
         guard let translations = translations[key] else { return key }
         switch resolved {
         case .system: return translations.1
@@ -43,7 +43,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         }
     }
 
-    func format(_ key: String, _ arguments: CVarArg...) -> String {
+    public func format(_ key: String, _ arguments: CVarArg...) -> String {
         String(format: text(key), locale: Locale(identifier: resolved.rawValue), arguments: arguments)
     }
 }
@@ -129,7 +129,7 @@ private let translations: [String: (String, String, String)] = [
     "WiZ uygulamasından indirilen ev dışa aktarım JSON dosyasını seç.": ("WiZ uygulamasından indirilen ev dışa aktarım JSON dosyasını seç.", "Select the home export JSON downloaded from the WiZ app.", "Sélectionnez le fichier JSON exporté depuis l’application WiZ."),
 ]
 
-func L(_ key: String, _ language: AppLanguage) -> String { language.text(key) }
-func LF(_ key: String, _ language: AppLanguage, _ arguments: CVarArg...) -> String {
+public func L(_ key: String, _ language: AppLanguage) -> String { language.text(key) }
+public func LF(_ key: String, _ language: AppLanguage, _ arguments: CVarArg...) -> String {
     String(format: language.text(key), locale: Locale(identifier: language.resolved.rawValue), arguments: arguments)
 }

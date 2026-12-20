@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import Sparkle
+import WiZKontrolCore
 
 struct MenuContentView: View {
     @ObservedObject var store: LightStore

@@ -2,16 +2,16 @@ import Foundation
 import Combine
 
 @MainActor
-final class LightStore: ObservableObject {
-    @Published private(set) var lights: [SmartLight] = []
-    @Published var isScanning = false
-    @Published var statusMessage: String?
-    @Published var statusIsError = false
-    @Published var isShowingSettings = false
-    @Published var signingKeyDraft = ""
-    @Published var homeAssistantURLDraft: String
-    @Published var homeAssistantTokenDraft = ""
-    @Published var language: AppLanguage {
+public final class LightStore: ObservableObject {
+    @Published public private(set) var lights: [SmartLight] = []
+    @Published public var isScanning = false
+    @Published public var statusMessage: String?
+    @Published public var statusIsError = false
+    @Published public var isShowingSettings = false
+    @Published public var signingKeyDraft = ""
+    @Published public var homeAssistantURLDraft: String
+    @Published public var homeAssistantTokenDraft = ""
+    @Published public var language: AppLanguage {
         didSet { UserDefaults.standard.set(language.rawValue, forKey: "appLanguage") }
     }
 
@@ -19,7 +19,7 @@ final class LightStore: ObservableObject {
     private var savedNames: [String: String] = UserDefaults.standard.dictionary(forKey: "lightNames") as? [String: String] ?? [:]
     private let savedHomeAssistantURLKey = "homeAssistantURL"
 
-    init() {
+    public init() {
         signingKeyDraft = KeychainStore.read(service: KeychainStore.wizService, account: KeychainStore.wizAccount) ?? ""
         homeAssistantTokenDraft = KeychainStore.read(service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount) ?? ""
         homeAssistantURLDraft = UserDefaults.standard.string(forKey: "homeAssistantURL") ?? ""
@@ -27,7 +27,7 @@ final class LightStore: ObservableObject {
         scan()
     }
 
-    func scan() {
+    public func scan() {
         guard !isScanning else { return }
         isScanning = true
         statusMessage = nil
@@ -65,7 +65,7 @@ final class LightStore: ObservableObject {
         }
     }
 
-    func rename(_ id: String, to name: String) {
+    public func rename(_ id: String, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         savedNames[id] = name
@@ -75,35 +75,35 @@ final class LightStore: ObservableObject {
         statusIsError = false
     }
 
-    func setPower(_ light: SmartLight, isOn: Bool) {
+    public func setPower(_ light: SmartLight, isOn: Bool) {
         update(light.id) { $0.isOn = isOn }
         send(light, parameters: [.bool("state", isOn)], service: isOn ? "turn_on" : "turn_off")
     }
 
-    func setBrightness(_ light: SmartLight, value: Double, commit: Bool) {
+    public func setBrightness(_ light: SmartLight, value: Double, commit: Bool) {
         update(light.id) { $0.brightness = value }
         if commit {
             send(light, parameters: [.bool("state", true), .integer("dimming", Int(value.rounded()))], data: ["brightness_pct": Int(value.rounded())])
         }
     }
 
-    func setTemperature(_ light: SmartLight, value: Double, commit: Bool) {
+    public func setTemperature(_ light: SmartLight, value: Double, commit: Bool) {
         update(light.id) { $0.temperature = value }
         if commit {
             send(light, parameters: [.bool("state", true), .integer("temp", Int(value.rounded()))], data: ["color_temp_kelvin": Int(value.rounded())])
         }
     }
 
-    func setColor(_ light: SmartLight, red: Int, green: Int, blue: Int) {
+    public func setColor(_ light: SmartLight, red: Int, green: Int, blue: Int) {
         update(light.id) { $0.red = red; $0.green = green; $0.blue = blue; $0.isOn = true }
         send(light, parameters: [.bool("state", true), .integer("r", red), .integer("g", green), .integer("b", blue)], data: ["rgb_color": [red, green, blue]])
     }
 
-    func setAllPower(_ isOn: Bool) {
+    public func setAllPower(_ isOn: Bool) {
         for light in lights { setPower(light, isOn: isOn) }
     }
 
-    func scene(_ name: String) {
+    public func scene(_ name: String) {
         for light in lights {
             switch name {
             case "Rahatla":
@@ -119,7 +119,7 @@ final class LightStore: ObservableObject {
         }
     }
 
-    func connectHomeAssistant() {
+    public func connectHomeAssistant() {
         let server = homeAssistantURLDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         let token = homeAssistantTokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !server.isEmpty, !token.isEmpty else {
@@ -138,7 +138,7 @@ final class LightStore: ObservableObject {
         }
     }
 
-    func disconnectHomeAssistant() {
+    public func disconnectHomeAssistant() {
         UserDefaults.standard.removeObject(forKey: savedHomeAssistantURLKey)
         try? KeychainStore.save(nil, service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount)
         homeAssistantURLDraft = ""
@@ -146,7 +146,7 @@ final class LightStore: ObservableObject {
         scan()
     }
 
-    func saveSigningKey() {
+    public func saveSigningKey() {
         let key = signingKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard key.isEmpty || (key.count == 32 && key.allSatisfy(\.isHexDigit)) else {
             statusMessage = L("Anahtar 32 karakterlik onaltılık değer olmalı.", language)
@@ -163,7 +163,7 @@ final class LightStore: ObservableObject {
         }
     }
 
-    func importSigningKey(from url: URL) {
+    public func importSigningKey(from url: URL) {
         let hasScope = url.startAccessingSecurityScopedResource()
         defer { if hasScope { url.stopAccessingSecurityScopedResource() } }
         do {
