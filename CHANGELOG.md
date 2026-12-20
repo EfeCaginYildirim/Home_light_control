@@ -15,8 +15,8 @@ in [`docs/release-notes/`](docs/release-notes/).
   skips decorative symbols.
 
 ### Security
-- Home Assistant URLs containing credentials, a query or a fragment are
-  rejected; the settings show a warning when the URL uses plain http.
+- **Breaking:** Home Assistant URLs containing credentials, a query or a
+  fragment are now rejected (re-enter the plain server URL); the settings show a warning when the URL uses plain http.
 - Home Assistant error pages are trimmed to 200 characters in the status line.
 - The WiZ signing key parser only accepts hexadecimal digits.
 - Keychain items are updated in place, so a failed save no longer deletes the
@@ -37,6 +37,8 @@ in [`docs/release-notes/`](docs/release-notes/).
 - Invalid or missing bulb IPs fail immediately instead of being sent to the
   broadcast address; replies are only accepted from the bulb that was asked.
 - Network errors during discovery are reported instead of busy-looping.
+- Connecting or disconnecting Home Assistant while a scan is running now
+  rescans afterwards instead of being skipped.
 - Refresh uses the saved Home Assistant connection instead of an unsaved URL
   being typed, so listed lights and sent commands use the same server.
 - WiZ network errors during a scan are shown instead of "No lights found";
