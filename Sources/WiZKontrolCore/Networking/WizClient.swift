@@ -318,7 +318,9 @@ enum BSDSocket {
 private extension Data {
     init?(hexString: String) {
         let cleaned = hexString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard cleaned.count.isMultiple(of: 2) else { return nil }
+        // UInt8(_:radix:) accepts a leading +/-, so check the characters explicitly.
+        guard cleaned.count.isMultiple(of: 2),
+              cleaned.unicodeScalars.allSatisfy({ CharacterSet(charactersIn: "0123456789abcdefABCDEF").contains($0) }) else { return nil }
         var data = Data(capacity: cleaned.count / 2)
         var index = cleaned.startIndex
         while index < cleaned.endIndex {

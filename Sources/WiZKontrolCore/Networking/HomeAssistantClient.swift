@@ -112,9 +112,13 @@ enum HomeAssistantClient {
 
     static func endpoint(server: String, path: String) throws -> URL {
         let cleaned = server.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        // Reject embedded credentials (they would be stored in UserDefaults in
+        // plain text) and query/fragment parts, which path appending would mangle.
         guard let base = URL(string: cleaned),
               ["http", "https"].contains(base.scheme?.lowercased() ?? ""),
-              base.host != nil else { throw HomeAssistantError.invalidURL }
+              let host = base.host, !host.isEmpty,
+              base.user == nil, base.password == nil,
+              base.query == nil, base.fragment == nil else { throw HomeAssistantError.invalidURL }
         return base.appending(path: path)
     }
 
@@ -129,9 +133,16 @@ enum HomeAssistantClient {
         guard let http = response as? HTTPURLResponse else { throw HomeAssistantError.invalidResponse }
         if http.statusCode == 401 { throw HomeAssistantError.unauthorized }
         guard (200..<300).contains(http.statusCode) else {
-            let detail = String(data: data, encoding: .utf8) ?? "Request failed (\(http.statusCode))."
-            throw HomeAssistantError.server(detail)
+            throw HomeAssistantError.server(errorDetail(data, statusCode: http.statusCode))
         }
         return data
+    }
+
+    /// Keeps server error text short: a proxy or misconfigured server can return a whole HTML page.
+    private static func errorDetail(_ data: Data, statusCode: Int) -> String {
+        let limit = 200
+        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return "Request failed (\(statusCode))." }
+        return text.count > limit ? String(text.prefix(limit)) + "…" : text
     }
 }

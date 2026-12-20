@@ -19,16 +19,30 @@ enum KeychainStore {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Saves `value`, or deletes the item when `value` is nil. An existing item is
+    /// updated in place, so a failed write never leaves the secret deleted.
     static func save(_ value: String?, service: String, account: String) throws {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                     kSecAttrService as String: service,
                                     kSecAttrAccount as String: account]
-        SecItemDelete(query as CFDictionary)
-        guard let value else { return }
+        guard let value else {
+            let status = SecItemDelete(query as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else { throw keychainError(status) }
+            return
+        }
+        let data = Data(value.utf8)
+        let updateStatus = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if updateStatus == errSecSuccess { return }
+        guard updateStatus == errSecItemNotFound else { throw keychainError(updateStatus) }
         var item = query
-        item[kSecValueData as String] = Data(value.utf8)
-        let status = SecItemAdd(item as CFDictionary, nil)
-        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+        item[kSecValueData as String] = data
+        let addStatus = SecItemAdd(item as CFDictionary, nil)
+        guard addStatus == errSecSuccess else { throw keychainError(addStatus) }
+    }
+
+    private static func keychainError(_ status: OSStatus) -> NSError {
+        let message = SecCopyErrorMessageString(status, nil) as String? ?? "OSStatus \(status)"
+        return NSError(domain: NSOSStatusErrorDomain, code: Int(status), userInfo: [NSLocalizedDescriptionKey: message])
     }
 }
 
