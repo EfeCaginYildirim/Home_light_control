@@ -12,19 +12,29 @@ public final class LightStore: ObservableObject {
     @Published public var homeAssistantURLDraft: String
     @Published public var homeAssistantTokenDraft = ""
     @Published public var language: AppLanguage {
-        didSet { UserDefaults.standard.set(language.rawValue, forKey: "appLanguage") }
+        didSet { defaults.set(language.rawValue, forKey: AppLanguage.defaultsKey) }
     }
 
+    private let dependencies: LightStoreDependencies
+    private let defaults: UserDefaults
     private let namesKey = "lightNames"
-    private var savedNames: [String: String] = UserDefaults.standard.dictionary(forKey: "lightNames") as? [String: String] ?? [:]
+    private var savedNames: [String: String]
     private let savedHomeAssistantURLKey = "homeAssistantURL"
 
-    public init() {
-        signingKeyDraft = KeychainStore.read(service: KeychainStore.wizService, account: KeychainStore.wizAccount) ?? ""
-        homeAssistantTokenDraft = KeychainStore.read(service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount) ?? ""
-        homeAssistantURLDraft = UserDefaults.standard.string(forKey: "homeAssistantURL") ?? ""
-        language = .saved
-        scan()
+    /// Creates the store with live Keychain, UserDefaults and network access and starts a scan.
+    public convenience init() {
+        self.init(dependencies: .live, defaults: .standard, autoScan: true)
+    }
+
+    init(dependencies: LightStoreDependencies, defaults: UserDefaults, autoScan: Bool) {
+        self.dependencies = dependencies
+        self.defaults = defaults
+        savedNames = defaults.dictionary(forKey: namesKey) as? [String: String] ?? [:]
+        signingKeyDraft = dependencies.secrets.read(service: KeychainStore.wizService, account: KeychainStore.wizAccount) ?? ""
+        homeAssistantTokenDraft = dependencies.secrets.read(service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount) ?? ""
+        homeAssistantURLDraft = defaults.string(forKey: savedHomeAssistantURLKey) ?? ""
+        language = AppLanguage.saved(in: defaults)
+        if autoScan { scan() }
     }
 
     public func scan() {
@@ -32,12 +42,13 @@ public final class LightStore: ObservableObject {
         isScanning = true
         statusMessage = nil
         let server = homeAssistantURLDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let token = KeychainStore.read(service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount) ?? ""
+        let token = dependencies.secrets.read(service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount) ?? ""
 
-        let wizTask = Task.detached(priority: .userInitiated) { try? WizClient.discover() }
+        let dependencies = dependencies
+        let wizTask = Task.detached(priority: .userInitiated) { try? dependencies.discoverWiz() }
         let homeAssistantTask = Task.detached(priority: .userInitiated) { () -> Result<[SmartLight], HomeAssistantError>? in
             guard !server.isEmpty, !token.isEmpty else { return nil }
-            do { return .success(try await HomeAssistantClient.discover(server: server, token: token)) }
+            do { return .success(try await dependencies.discoverHomeAssistant(server, token)) }
             catch let error as HomeAssistantError { return .failure(error) }
             catch { return .failure(.server(error.localizedDescription)) }
         }
@@ -69,7 +80,7 @@ public final class LightStore: ObservableObject {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         savedNames[id] = name
-        UserDefaults.standard.set(savedNames, forKey: namesKey)
+        defaults.set(savedNames, forKey: namesKey)
         update(id) { $0.name = name }
         statusMessage = L("Ampul adı kaydedildi. Bu ad bu Mac'te WiZ Kontrol için geçerlidir.", language)
         statusIsError = false
@@ -128,8 +139,8 @@ public final class LightStore: ObservableObject {
             return
         }
         do {
-            try KeychainStore.save(token, service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount)
-            UserDefaults.standard.set(server, forKey: savedHomeAssistantURLKey)
+            try dependencies.secrets.save(token, service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount)
+            defaults.set(server, forKey: savedHomeAssistantURLKey)
             statusMessage = nil
             scan()
         } catch {
@@ -139,8 +150,8 @@ public final class LightStore: ObservableObject {
     }
 
     public func disconnectHomeAssistant() {
-        UserDefaults.standard.removeObject(forKey: savedHomeAssistantURLKey)
-        try? KeychainStore.save(nil, service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount)
+        defaults.removeObject(forKey: savedHomeAssistantURLKey)
+        try? dependencies.secrets.save(nil, service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount)
         homeAssistantURLDraft = ""
         homeAssistantTokenDraft = ""
         scan()
@@ -154,7 +165,7 @@ public final class LightStore: ObservableObject {
             return
         }
         do {
-            try KeychainStore.save(key.isEmpty ? nil : key, service: KeychainStore.wizService, account: KeychainStore.wizAccount)
+            try dependencies.secrets.save(key.isEmpty ? nil : key, service: KeychainStore.wizService, account: KeychainStore.wizAccount)
             statusMessage = L(key.isEmpty ? "İmzalı bağlantı anahtarı kaldırıldı." : "Bağlantı anahtarı güvenli şekilde kaydedildi.", language)
             statusIsError = false
         } catch {
@@ -183,17 +194,18 @@ public final class LightStore: ObservableObject {
     }
 
     private func send(_ light: SmartLight, parameters: [WizParameter], service: String = "turn_on", data: [String: Any] = [:]) {
-        let signingKey = KeychainStore.read(service: KeychainStore.wizService, account: KeychainStore.wizAccount)
-        let server = UserDefaults.standard.string(forKey: savedHomeAssistantURLKey) ?? ""
-        let token = KeychainStore.read(service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount) ?? ""
+        let signingKey = dependencies.secrets.read(service: KeychainStore.wizService, account: KeychainStore.wizAccount)
+        let server = defaults.string(forKey: savedHomeAssistantURLKey) ?? ""
+        let token = dependencies.secrets.read(service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount) ?? ""
+        let dependencies = dependencies
         Task { [weak self] in
             do {
                 if light.provider == .wiz {
                     try await Task.detached(priority: .userInitiated) {
-                        try WizClient.setPilot(ip: light.ipAddress ?? "", parameters: parameters, signingKey: signingKey)
+                        try dependencies.setPilot(light.ipAddress ?? "", parameters, signingKey)
                     }.value
                 } else {
-                    try await HomeAssistantClient.call(server: server, token: token, entityID: light.nativeID, service: service, data: data)
+                    try await dependencies.callHomeAssistant(server, token, light.nativeID, service, data)
                 }
                 self?.statusMessage = nil
                 self?.statusIsError = false

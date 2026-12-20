@@ -49,7 +49,10 @@ final class LightStoreTests: XCTestCase {
         let pilotCalls = pilotCalls!
         let serviceCalls = serviceCalls!
         let dependencies = LightStoreDependencies(
-            discoverWiz: { wiz.isEmpty ? nil : wiz },
+            discoverWiz: {
+                if wiz.isEmpty { throw WizConnectionError.noDevices }
+                return wiz
+            },
             setPilot: { ip, parameters, key in
                 pilotCalls.append(PilotCall(ip: ip, parameters: parameters, signingKey: key))
                 if let pilotError { throw pilotError }

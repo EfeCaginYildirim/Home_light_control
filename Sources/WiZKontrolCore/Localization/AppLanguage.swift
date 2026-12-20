@@ -18,8 +18,12 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    public static var saved: AppLanguage {
-        guard let value = UserDefaults.standard.string(forKey: "appLanguage") else { return .system }
+    static let defaultsKey = "appLanguage"
+
+    public static var saved: AppLanguage { saved(in: .standard) }
+
+    static func saved(in defaults: UserDefaults) -> AppLanguage {
+        guard let value = defaults.string(forKey: defaultsKey) else { return .system }
         return AppLanguage(rawValue: value) ?? .system
     }
 

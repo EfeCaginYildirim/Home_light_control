@@ -25,12 +25,30 @@ enum HomeAssistantError: LocalizedError {
     }
 }
 
+/// Performs HTTP requests; abstracted so tests can stub responses.
+protocol HTTPTransport: Sendable {
+    func data(for request: URLRequest) async throws -> (Data, URLResponse)
+}
+
+struct URLSessionTransport: HTTPTransport {
+    var session: URLSession = .shared
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        try await session.data(for: request)
+    }
+}
+
 enum HomeAssistantClient {
-    static func discover(server: String, token: String) async throws -> [SmartLight] {
+    static func discover(server: String, token: String, transport: HTTPTransport = URLSessionTransport()) async throws -> [SmartLight] {
         let url = try endpoint(server: server, path: "api/states")
         var request = URLRequest(url: url, timeoutInterval: 8)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let data = try await requestData(request)
+        let data = try await requestData(request, transport: transport)
+        return try parseLights(data)
+    }
+
+    /// Maps `/api/states` JSON to `SmartLight`s (only `light.*` entities), sorted by name.
+    static func parseLights(_ data: Data) throws -> [SmartLight] {
         guard let states = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             throw HomeAssistantError.invalidResponse
         }
@@ -73,7 +91,14 @@ enum HomeAssistantClient {
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    static func call(server: String, token: String, entityID: String, service: String, data: [String: Any]) async throws {
+    static func call(
+        server: String,
+        token: String,
+        entityID: String,
+        service: String,
+        data: [String: Any],
+        transport: HTTPTransport = URLSessionTransport()
+    ) async throws {
         let url = try endpoint(server: server, path: "api/services/light/\(service)")
         var payload = data
         payload["entity_id"] = entityID
@@ -82,10 +107,10 @@ enum HomeAssistantClient {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: payload)
-        _ = try await requestData(request)
+        _ = try await requestData(request, transport: transport)
     }
 
-    private static func endpoint(server: String, path: String) throws -> URL {
+    static func endpoint(server: String, path: String) throws -> URL {
         let cleaned = server.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard let base = URL(string: cleaned),
               ["http", "https"].contains(base.scheme?.lowercased() ?? ""),
@@ -93,11 +118,11 @@ enum HomeAssistantClient {
         return base.appending(path: path)
     }
 
-    private static func requestData(_ request: URLRequest) async throws -> Data {
+    private static func requestData(_ request: URLRequest, transport: HTTPTransport) async throws -> Data {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: request)
+            (data, response) = try await transport.data(for: request)
         } catch {
             throw HomeAssistantError.server(error.localizedDescription)
         }

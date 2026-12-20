@@ -31,3 +31,20 @@ enum KeychainStore {
         guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
     }
 }
+
+/// Storage for secrets (WiZ signing key, Home Assistant token).
+protocol SecretStore: Sendable {
+    func read(service: String, account: String) -> String?
+    func save(_ value: String?, service: String, account: String) throws
+}
+
+/// `SecretStore` backed by the macOS Keychain.
+struct KeychainSecretStore: SecretStore {
+    func read(service: String, account: String) -> String? {
+        KeychainStore.read(service: service, account: account)
+    }
+
+    func save(_ value: String?, service: String, account: String) throws {
+        try KeychainStore.save(value, service: service, account: account)
+    }
+}

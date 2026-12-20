@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 import Darwin
 
-struct WizParameter {
+struct WizParameter: Equatable, Sendable {
     let name: String
     let jsonValue: String
 
@@ -35,66 +35,58 @@ enum WizConnectionError: LocalizedError {
     }
 }
 
-enum WizClient {
-    private static let port: UInt16 = 38899
+/// Sends one UDP request to a bulb and returns its reply.
+protocol WizTransport: Sendable {
+    func request(ip: String, payload: Data) throws -> Data
+}
 
-    static func discover() throws -> [SmartLight] {
-        let fd = try makeSocket(broadcast: true)
+/// Blocking BSD-socket transport used by the app.
+struct BSDWizTransport: WizTransport {
+    func request(ip: String, payload: Data) throws -> Data {
+        let fd = try BSDSocket.make(broadcast: false)
         defer { close(fd) }
-        setReceiveTimeout(fd, milliseconds: 300)
+        BSDSocket.setReceiveTimeout(fd, milliseconds: 1100)
+        let target = BSDSocket.address(ip: ip, port: WizProtocol.port)
+        BSDSocket.send(payload, through: fd, to: target)
+        guard let (data, _) = BSDSocket.receive(from: fd) else { throw WizConnectionError.timeout }
+        return data
+    }
+}
 
-        let request = Data("{\"method\":\"getSystemConfig\",\"params\":{}}".utf8)
-        let destination = makeAddress(ip: "255.255.255.255", port: port)
-        var found: [String: SmartLight] = [:]
-        let endTime = Date().addingTimeInterval(3.2)
+/// Pure WiZ JSON-over-UDP message building and parsing (no I/O).
+enum WizProtocol {
+    static let port: UInt16 = 38899
+    static let discoveryRequest = Data("{\"method\":\"getSystemConfig\",\"params\":{}}".utf8)
+    static let getPilotRequest = Data("{\"method\":\"getPilot\",\"params\":{}}".utf8)
 
-        while Date() < endTime {
-            send(request, through: fd, to: destination)
-            let roundEnd = Date().addingTimeInterval(0.9)
-            while Date() < roundEnd {
-                guard let (data, address) = receive(from: fd) else { continue }
-                guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      let result = root["result"] as? [String: Any] else { continue }
-                let ip = addressIP(address)
-                let mac = (result["mac"] as? String)?.lowercased() ?? ip
-                let model = result["moduleName"] as? String ?? "WiZ"
-                found[mac] = SmartLight(
-                    id: mac,
-                    provider: .wiz,
-                    nativeID: mac,
-                    ipAddress: ip,
-                    model: model,
-                    name: model.lowercased().contains("strip") ? "WiZ şerit" : "WiZ ampul",
-                    isOn: false,
-                    brightness: 70,
-                    red: 255,
-                    green: 224,
-                    blue: 176,
-                    temperature: 3000,
-                    supportsBrightness: true,
-                    supportsColor: true,
-                    supportsColorTemperature: true
-                )
-            }
+    /// Builds the setPilot request. With a signing key, `sigTs` is appended to
+    /// the params object and the HMAC is computed over those exact bytes.
+    static func setPilotBody(parameters: [WizParameter], signingKey: String?, timestamp: Int) throws -> String {
+        let paramsJSON = "{" + parameters.map { "\(quote($0.name)):\($0.jsonValue)" }.joined(separator: ",") + "}"
+        guard let signingKey, !signingKey.isEmpty else {
+            return "{\"method\":\"setPilot\",\"params\":\(paramsJSON)}"
         }
-
-        guard !found.isEmpty else { throw WizConnectionError.noDevices }
-        return found.values.sorted { ($0.ipAddress ?? "").localizedStandardCompare($1.ipAddress ?? "") == .orderedAscending }.map { light in
-            var updated = light
-            if let ipAddress = light.ipAddress, let state = try? readState(ip: ipAddress) {
-                updated.isOn = state.isOn
-                updated.brightness = state.brightness
-                updated.red = state.red
-                updated.green = state.green
-                updated.blue = state.blue
-                updated.temperature = state.temperature
-            }
-            return updated
-        }
+        guard let key = Data(hexString: signingKey), key.count == 16 else { throw WizConnectionError.signingKey }
+        let signedParams = String(paramsJSON.dropLast()) + (parameters.isEmpty ? "" : ",") + "\"sigTs\":\(timestamp)}"
+        let auth = HMAC<SHA256>.authenticationCode(for: Data(signedParams.utf8), using: SymmetricKey(data: key))
+        let signature = Data(auth).base64EncodedString()
+        return "{\"method\":\"setPilot\",\"env\":\"pro\",\"params\":\(signedParams),\"hmac\":\(quote(signature))}"
     }
 
-    static func readState(ip: String) throws -> SmartLight {
-        let reply = try request(ip: ip, json: Data("{\"method\":\"getPilot\",\"params\":{}}".utf8))
+    static func validateSetPilotReply(_ reply: Data, signingKey: String?) throws {
+        guard let root = try? JSONSerialization.jsonObject(with: reply) as? [String: Any] else { throw WizConnectionError.invalidResponse }
+        guard let error = root["error"] as? [String: Any] else { return }
+        let code = error["code"] as? Int ?? 0
+        if code == -32602 || code == -32605 {
+            if signingKey == nil || signingKey?.isEmpty == true {
+                throw WizConnectionError.rejected("Ampuller bulundu; WiZ evin imzalı komut istiyor. Bağlantı ayarlarından WiZ dışa aktarım JSON dosyasını içe aktar.")
+            }
+            throw WizConnectionError.rejected("WiZ anahtarı reddedildi. WiZ uygulamasından güncel dışa aktarım JSON dosyasını alıp yeniden içe aktar.")
+        }
+        throw WizConnectionError.rejected(error["message"] as? String ?? "Ampul komutu kabul etmedi.")
+    }
+
+    static func parsePilot(_ reply: Data, ip: String) throws -> SmartLight {
         guard let root = try JSONSerialization.jsonObject(with: reply) as? [String: Any],
               let result = root["result"] as? [String: Any] else { throw WizConnectionError.invalidResponse }
         return SmartLight(
@@ -116,43 +108,98 @@ enum WizClient {
         )
     }
 
-    static func setPilot(ip: String, parameters: [WizParameter], signingKey: String?) throws {
-        let paramsJSON = "{" + parameters.map { "\(quote($0.name)):\($0.jsonValue)" }.joined(separator: ",") + "}"
-        let body: String
-        if let signingKey, !signingKey.isEmpty {
-            guard let key = Data(hexString: signingKey), key.count == 16 else { throw WizConnectionError.signingKey }
-            let signedParams = String(paramsJSON.dropLast()) + (parameters.isEmpty ? "" : ",") + "\"sigTs\":\(Int(Date().timeIntervalSince1970))}"
-            let auth = HMAC<SHA256>.authenticationCode(for: Data(signedParams.utf8), using: SymmetricKey(data: key))
-            let signature = Data(auth).base64EncodedString()
-            body = "{\"method\":\"setPilot\",\"env\":\"pro\",\"params\":\(signedParams),\"hmac\":\(quote(signature))}"
-        } else {
-            body = "{\"method\":\"setPilot\",\"params\":\(paramsJSON)}"
-        }
-        let reply = try request(ip: ip, json: Data(body.utf8))
-        guard let root = try? JSONSerialization.jsonObject(with: reply) as? [String: Any] else { throw WizConnectionError.invalidResponse }
-        if let error = root["error"] as? [String: Any] {
-            let code = error["code"] as? Int ?? 0
-            if code == -32602 || code == -32605 {
-                if signingKey == nil || signingKey?.isEmpty == true {
-                    throw WizConnectionError.rejected("Ampuller bulundu; WiZ evin imzalı komut istiyor. Bağlantı ayarlarından WiZ dışa aktarım JSON dosyasını içe aktar.")
-                }
-                throw WizConnectionError.rejected("WiZ anahtarı reddedildi. WiZ uygulamasından güncel dışa aktarım JSON dosyasını alıp yeniden içe aktar.")
-            }
-            throw WizConnectionError.rejected(error["message"] as? String ?? "Ampul komutu kabul etmedi.")
-        }
+    /// Parses a getSystemConfig reply; returns nil for packets without a result.
+    static func parseDiscoveryReply(_ data: Data, ip: String) -> SmartLight? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let result = root["result"] as? [String: Any] else { return nil }
+        let mac = (result["mac"] as? String)?.lowercased() ?? ip
+        let model = result["moduleName"] as? String ?? "WiZ"
+        return SmartLight(
+            id: mac,
+            provider: .wiz,
+            nativeID: mac,
+            ipAddress: ip,
+            model: model,
+            name: model.lowercased().contains("strip") ? "WiZ şerit" : "WiZ ampul",
+            isOn: false,
+            brightness: 70,
+            red: 255,
+            green: 224,
+            blue: 176,
+            temperature: 3000,
+            supportsBrightness: true,
+            supportsColor: true,
+            supportsColorTemperature: true
+        )
     }
 
-    private static func request(ip: String, json: Data) throws -> Data {
-        let fd = try makeSocket(broadcast: false)
+    private static func quote(_ string: String) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: [string])) ?? Data("[\"\"]".utf8)
+        let array = String(data: data, encoding: .utf8) ?? "[\"\"]"
+        return String(array.dropFirst().dropLast())
+    }
+}
+
+enum WizClient {
+    static func discover() throws -> [SmartLight] {
+        let fd = try BSDSocket.make(broadcast: true)
         defer { close(fd) }
-        setReceiveTimeout(fd, milliseconds: 1100)
-        let target = makeAddress(ip: ip, port: port)
-        send(json, through: fd, to: target)
-        guard let (data, _) = receive(from: fd) else { throw WizConnectionError.timeout }
-        return data
+        BSDSocket.setReceiveTimeout(fd, milliseconds: 300)
+
+        let destination = BSDSocket.address(ip: "255.255.255.255", port: WizProtocol.port)
+        var found: [String: SmartLight] = [:]
+        let endTime = Date().addingTimeInterval(3.2)
+
+        while Date() < endTime {
+            BSDSocket.send(WizProtocol.discoveryRequest, through: fd, to: destination)
+            let roundEnd = Date().addingTimeInterval(0.9)
+            while Date() < roundEnd {
+                guard let (data, address) = BSDSocket.receive(from: fd),
+                      let light = WizProtocol.parseDiscoveryReply(data, ip: BSDSocket.ip(of: address)) else { continue }
+                found[light.id] = light
+            }
+        }
+
+        guard !found.isEmpty else { throw WizConnectionError.noDevices }
+        return found.values.sorted { ($0.ipAddress ?? "").localizedStandardCompare($1.ipAddress ?? "") == .orderedAscending }.map { light in
+            var updated = light
+            if let ipAddress = light.ipAddress, let state = try? readState(ip: ipAddress) {
+                updated.isOn = state.isOn
+                updated.brightness = state.brightness
+                updated.red = state.red
+                updated.green = state.green
+                updated.blue = state.blue
+                updated.temperature = state.temperature
+            }
+            return updated
+        }
     }
 
-    private static func makeSocket(broadcast: Bool) throws -> Int32 {
+    static func readState(ip: String, transport: WizTransport = BSDWizTransport()) throws -> SmartLight {
+        let reply = try transport.request(ip: ip, payload: WizProtocol.getPilotRequest)
+        return try WizProtocol.parsePilot(reply, ip: ip)
+    }
+
+    static func setPilot(
+        ip: String,
+        parameters: [WizParameter],
+        signingKey: String?,
+        transport: WizTransport = BSDWizTransport(),
+        now: () -> Date = Date.init
+    ) throws {
+        let body = try WizProtocol.setPilotBody(
+            parameters: parameters,
+            signingKey: signingKey,
+            timestamp: Int(now().timeIntervalSince1970)
+        )
+        let reply = try transport.request(ip: ip, payload: Data(body.utf8))
+        try WizProtocol.validateSetPilotReply(reply, signingKey: signingKey)
+    }
+}
+
+/// Thin wrappers over BSD UDP socket calls.
+enum BSDSocket {
+    static func make(broadcast: Bool) throws -> Int32 {
         let fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
         guard fd >= 0 else { throw WizConnectionError.socket(String(cString: strerror(errno))) }
         if broadcast {
@@ -163,12 +210,12 @@ enum WizClient {
         return fd
     }
 
-    private static func setReceiveTimeout(_ fd: Int32, milliseconds: Int32) {
+    static func setReceiveTimeout(_ fd: Int32, milliseconds: Int32) {
         var timeout = timeval(tv_sec: 0, tv_usec: Int32(milliseconds * 1000))
         _ = setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     }
 
-    private static func makeAddress(ip: String, port: UInt16) -> sockaddr_in {
+    static func address(ip: String, port: UInt16) -> sockaddr_in {
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
@@ -177,7 +224,7 @@ enum WizClient {
         return address
     }
 
-    private static func send(_ data: Data, through fd: Int32, to address: sockaddr_in) {
+    static func send(_ data: Data, through fd: Int32, to address: sockaddr_in) {
         var destination = address
         data.withUnsafeBytes { bytes in
             withUnsafePointer(to: &destination) { pointer in
@@ -188,7 +235,7 @@ enum WizClient {
         }
     }
 
-    private static func receive(from fd: Int32) -> (Data, sockaddr_in)? {
+    static func receive(from fd: Int32) -> (Data, sockaddr_in)? {
         var buffer = [UInt8](repeating: 0, count: 8192)
         var source = sockaddr_in()
         var sourceLength = socklen_t(MemoryLayout<sockaddr_in>.size)
@@ -203,17 +250,11 @@ enum WizClient {
         return (Data(buffer.prefix(Int(received))), source)
     }
 
-    private static func addressIP(_ address: sockaddr_in) -> String {
+    static func ip(of address: sockaddr_in) -> String {
         var ip = address.sin_addr
         var text = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
         _ = inet_ntop(AF_INET, &ip, &text, socklen_t(INET_ADDRSTRLEN))
         return String(cString: text)
-    }
-
-    private static func quote(_ string: String) -> String {
-        let data = (try? JSONSerialization.data(withJSONObject: [string])) ?? Data("[\"\"]".utf8)
-        let array = String(data: data, encoding: .utf8) ?? "[\"\"]"
-        return String(array.dropFirst().dropLast())
     }
 }
 
