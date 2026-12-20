@@ -16,6 +16,15 @@ in [`docs/release-notes/`](docs/release-notes/).
   views, Sparkle).
 - Release notes moved to `docs/release-notes/`; this changelog added.
 
+### Fixed
+- WiZ commands to a bulb that does not answer now time out after 1.1 s instead
+  of waiting forever (the receive timeout was rejected by macOS and ignored).
+- Invalid or missing bulb IPs fail immediately instead of being sent to the
+  broadcast address; replies are only accepted from the bulb that was asked.
+- Network errors during discovery are reported instead of busy-looping.
+- Blocking WiZ socket calls run on a dedicated queue, so offline bulbs no longer
+  stall other async work; bulb states are read in parallel during a scan.
+
 ### Added
 - XCTest target `WiZKontrolCoreTests` covering `WizClient`, `HomeAssistantClient`,
   `LightStore` and `AppLanguage` (`swift test`).
