@@ -425,6 +425,29 @@ final class LightStoreTests: XCTestCase {
         XCTAssertEqual(defaults.dictionary(forKey: "lightNames") as? [String: String], ["aa": "Mutfak"])
     }
 
+    func testEmptyNameIsRejectedWithMessage() async {
+        wizLights = [makeLight(id: "aa", name: "Salon")]
+        let store = await scannedStore()
+
+        store.rename("aa", to: "   ")
+
+        XCTAssertEqual(store.lights[0].name, "Salon")
+        XCTAssertTrue(store.statusIsError)
+        XCTAssertEqual(store.statusMessage, L("Ampul adı boş olamaz.", .turkish))
+    }
+
+    func testDefaultWiZNamesFollowTheAppLanguage() async {
+        wizLights = [makeLight(id: "a", name: "WiZ ampul"), makeLight(id: "b", name: "WiZ şerit"), makeLight(id: "c", name: "WiZ ampul")]
+        defaults.set(["c": "Mutfak"], forKey: "lightNames")
+        defaults.set("en", forKey: "appLanguage")
+        let store = await scannedStore()
+
+        XCTAssertEqual(store.lights.map(\.name), ["WiZ bulb", "WiZ strip", "Mutfak"])
+
+        store.language = .french
+        XCTAssertEqual(store.lights.map(\.name), ["Ampoule WiZ", "Ruban WiZ", "Mutfak"])
+    }
+
     func testSaveSigningKeyRejectsInvalidKey() {
         let store = makeStore()
         store.signingKeyDraft = "not-a-key"

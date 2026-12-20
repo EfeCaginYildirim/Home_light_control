@@ -37,6 +37,8 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
         self == .system ? Self.systemDefault : self
     }
 
+    static func hasTranslation(for key: String) -> Bool { translations[key] != nil }
+
     public func text(_ key: String) -> String {
         guard let translations = translations[key] else { return key }
         switch resolved {
