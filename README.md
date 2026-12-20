@@ -11,8 +11,54 @@ To connect Home Assistant, open the main app window → **Settings** → **Home 
 
 The app interface defaults to the macOS system language (Turkish, English, or French). You can also choose a fixed language in the main window's **Settings → General** section, or select **System language** to follow macOS again. Native color controls use the system's preferred language.
 
-## Build and install
+## Requirements
 
-Open `Package.swift` with Xcode or run `./build-release.sh`. The script builds a universal app for Intel and Apple Silicon and creates a drag-and-drop DMG in the output directory.
+- macOS 13 or later
+- Xcode 15 or later (Swift 5.9 toolchain) to build from source
+
+## Project structure
+
+```
+Sources/
+  WiZKontrolCore/          UI-free library (unit-tested)
+    Model/                 SmartLight, LightProvider
+    Networking/            WiZ UDP protocol + transport, Home Assistant REST client
+    Persistence/           Keychain-backed secret store
+    Localization/          AppLanguage, L()/LF() translation helpers (TR/EN/FR)
+    Store/                 LightStore view model and its injectable dependencies
+  WiZKontrol/              Menu bar app (executable)
+    App/                   @main app, NSApplicationDelegate, popover/window, Sparkle
+    Views/                 SwiftUI views and the glass styling modifier
+Tests/
+  WiZKontrolCoreTests/     XCTest suite for the core library
+Resources/                 App icon asset catalog
+docs/release-notes/        User-facing Sparkle release notes per version
+```
+
+`LightStore` talks to the network, Keychain and `UserDefaults` only through
+`LightStoreDependencies`, `SecretStore` and an injected `UserDefaults`. The WiZ
+client uses a `WizTransport` and the Home Assistant client an `HTTPTransport`, so
+tests run without a network or Keychain access.
+
+## Build, run and test
+
+```sh
+swift build                 # debug build of the app and core library
+swift run WiZKontrol        # run the menu bar app from the terminal
+swift test                  # run the XCTest suite
+swift test --enable-code-coverage
+```
+
+You can also open `Package.swift` in Xcode.
+
+## Release
+
+1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist`.
+2. Add `docs/release-notes/vX.Y.Z.md` (Turkish, shown by Sparkle) and move the
+   `Unreleased` entries in [`CHANGELOG.md`](CHANGELOG.md) under the new version.
+3. Run `./build-release.sh [output-dir]`. It builds a universal (Apple Silicon +
+   Intel) app and a drag-and-drop DMG in `build/` by default.
+4. Publish the DMG and `appcast.xml` on GitHub Releases. Local `release-v*/`
+   folders and DMGs are ignored by git.
 
 Signed updates are distributed through GitHub Releases and installed in-app using Sparkle. The private Sparkle signing key stays in the local macOS Keychain; only its public verification key is embedded in the app.
