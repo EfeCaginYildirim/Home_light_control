@@ -9,6 +9,10 @@ in [`docs/release-notes/`](docs/release-notes/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-20
+
+User-facing notes: [docs/release-notes/v2.2.0.md](docs/release-notes/v2.2.0.md)
+
 ### Accessibility
 - VoiceOver reads each light switch with the light's name, announces brightness
   and white temperature sliders with their values, labels icon-only buttons and
