@@ -23,6 +23,11 @@ let package = Package(
                 .product(name: "Sparkle", package: "Sparkle")
             ],
             path: "Sources/WiZKontrol"
+        ),
+        .testTarget(
+            name: "WiZKontrolCoreTests",
+            dependencies: ["WiZKontrolCore"],
+            path: "Tests/WiZKontrolCoreTests"
         )
     ]
 )

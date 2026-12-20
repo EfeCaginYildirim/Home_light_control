@@ -1,0 +1,294 @@
+import XCTest
+@testable import WiZKontrolCore
+
+private struct PilotCall: Equatable {
+    let ip: String
+    let parameters: [WizParameter]
+    let signingKey: String?
+}
+
+private struct ServiceCall {
+    let server: String
+    let token: String
+    let entityID: String
+    let service: String
+    let data: [String: Any]
+}
+
+@MainActor
+final class LightStoreTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suiteName: String!
+    private var secrets: InMemorySecretStore!
+    private var pilotCalls: Recorder<PilotCall>!
+    private var serviceCalls: Recorder<ServiceCall>!
+    private var wizLights: [SmartLight] = []
+    private var homeAssistantResult: Result<[SmartLight], Error> = .success([])
+    private var pilotError: Error?
+
+    override func setUp() async throws {
+        suiteName = "LightStoreTests-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        defaults.set("tr", forKey: "appLanguage")
+        secrets = InMemorySecretStore()
+        pilotCalls = Recorder()
+        serviceCalls = Recorder()
+        wizLights = []
+        homeAssistantResult = .success([])
+        pilotError = nil
+    }
+
+    override func tearDown() async throws {
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    private func makeStore() -> LightStore {
+        let wiz = wizLights
+        let homeAssistant = homeAssistantResult
+        let pilotError = pilotError
+        let pilotCalls = pilotCalls!
+        let serviceCalls = serviceCalls!
+        let dependencies = LightStoreDependencies(
+            discoverWiz: { wiz.isEmpty ? nil : wiz },
+            setPilot: { ip, parameters, key in
+                pilotCalls.append(PilotCall(ip: ip, parameters: parameters, signingKey: key))
+                if let pilotError { throw pilotError }
+            },
+            discoverHomeAssistant: { _, _ in try homeAssistant.get() },
+            callHomeAssistant: { server, token, entityID, service, data in
+                serviceCalls.append(ServiceCall(server: server, token: token, entityID: entityID, service: service, data: data))
+            },
+            secrets: secrets
+        )
+        return LightStore(dependencies: dependencies, defaults: defaults, autoScan: false)
+    }
+
+    private func scannedStore() async -> LightStore {
+        let store = makeStore()
+        store.scan()
+        await waitUntil { !store.isScanning }
+        return store
+    }
+
+    private func configureHomeAssistant(server: String = "http://ha.local:8123", token: String = "tok") throws {
+        defaults.set(server, forKey: "homeAssistantURL")
+        try secrets.save(token, service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount)
+    }
+
+    // MARK: init
+
+    func testInitLoadsDraftsFromSettingsAndSecrets() throws {
+        try configureHomeAssistant()
+        try secrets.save("00112233445566778899aabbccddeeff", service: KeychainStore.wizService, account: KeychainStore.wizAccount)
+        let store = makeStore()
+        XCTAssertEqual(store.homeAssistantURLDraft, "http://ha.local:8123")
+        XCTAssertEqual(store.homeAssistantTokenDraft, "tok")
+        XCTAssertEqual(store.signingKeyDraft, "00112233445566778899aabbccddeeff")
+        XCTAssertEqual(store.language, .turkish)
+        XCTAssertFalse(store.isScanning)
+    }
+
+    func testLanguageChangeIsPersisted() {
+        let store = makeStore()
+        store.language = .french
+        XCTAssertEqual(defaults.string(forKey: "appLanguage"), "fr")
+    }
+
+    // MARK: scan
+
+    func testScanMergesProvidersAndAppliesSavedNames() async throws {
+        wizLights = [makeLight(id: "aa", name: "WiZ ampul")]
+        homeAssistantResult = .success([makeLight(id: "ha:light.desk", provider: .homeAssistant, name: "Desk")])
+        defaults.set(["aa": "Salon"], forKey: "lightNames")
+        try configureHomeAssistant()
+
+        let store = await scannedStore()
+
+        XCTAssertEqual(store.lights.map(\.id), ["aa", "ha:light.desk"])
+        XCTAssertEqual(store.lights.map(\.name), ["Salon", "Desk"])
+        XCTAssertEqual(store.statusMessage, LF("%d ampul bağlandı", .turkish, 2))
+        XCTAssertFalse(store.statusIsError)
+    }
+
+    func testScanSkipsHomeAssistantWhenNotConfigured() async {
+        homeAssistantResult = .failure(HomeAssistantError.unauthorized)
+        let store = await scannedStore()
+        XCTAssertTrue(store.lights.isEmpty)
+        XCTAssertEqual(store.statusMessage, L("Ampul bulunamadı.", .turkish))
+        XCTAssertFalse(store.statusIsError)
+    }
+
+    func testHomeAssistantFailureKeepsWiZLightsAndShowsError() async throws {
+        wizLights = [makeLight(id: "aa")]
+        homeAssistantResult = .failure(HomeAssistantError.unauthorized)
+        try configureHomeAssistant()
+
+        let store = await scannedStore()
+
+        XCTAssertEqual(store.lights.map(\.id), ["aa"])
+        XCTAssertTrue(store.statusIsError)
+        XCTAssertEqual(store.statusMessage, HomeAssistantError.unauthorized.message(language: .turkish))
+    }
+
+    // MARK: commands
+
+    func testSetPowerOnWiZLightUpdatesStateAndSendsSignedPilot() async throws {
+        let key = "00112233445566778899aabbccddeeff"
+        try secrets.save(key, service: KeychainStore.wizService, account: KeychainStore.wizAccount)
+        wizLights = [makeLight(id: "aa", ip: "10.0.0.9", isOn: true)]
+        let store = await scannedStore()
+
+        store.setPower(store.lights[0], isOn: false)
+
+        XCTAssertFalse(store.lights[0].isOn)
+        await waitUntil { self.pilotCalls.values.count == 1 }
+        XCTAssertEqual(pilotCalls.values, [PilotCall(ip: "10.0.0.9", parameters: [.bool("state", false)], signingKey: key)])
+    }
+
+    func testSetPowerOnHomeAssistantLightCallsTurnOff() async throws {
+        try configureHomeAssistant()
+        homeAssistantResult = .success([makeLight(id: "ha:light.desk", provider: .homeAssistant, isOn: true)])
+        let store = await scannedStore()
+
+        store.setPower(store.lights[0], isOn: false)
+
+        await waitUntil { self.serviceCalls.values.count == 1 }
+        let call = try XCTUnwrap(serviceCalls.values.first)
+        XCTAssertEqual(call.server, "http://ha.local:8123")
+        XCTAssertEqual(call.token, "tok")
+        XCTAssertEqual(call.entityID, "light.desk")
+        XCTAssertEqual(call.service, "turn_off")
+    }
+
+    func testBrightnessIsOnlySentOnCommit() async {
+        wizLights = [makeLight(id: "aa")]
+        let store = await scannedStore()
+
+        store.setBrightness(store.lights[0], value: 33.4, commit: false)
+        XCTAssertEqual(store.lights[0].brightness, 33.4)
+        store.setBrightness(store.lights[0], value: 33.4, commit: true)
+
+        await waitUntil { self.pilotCalls.values.count == 1 }
+        XCTAssertEqual(pilotCalls.values.first?.parameters, [.bool("state", true), .integer("dimming", 33)])
+    }
+
+    func testFocusSceneUpdatesAllLightsAndRespectsCapabilities() async throws {
+        try configureHomeAssistant()
+        wizLights = [makeLight(id: "aa")]
+        homeAssistantResult = .success([
+            makeLight(id: "ha:light.desk", provider: .homeAssistant, supportsColorTemperature: false)
+        ])
+        let store = await scannedStore()
+
+        store.scene("Odak")
+
+        XCTAssertTrue(store.lights.allSatisfy { $0.isOn && $0.brightness == 100 && $0.temperature == 5000 })
+        await waitUntil { self.pilotCalls.values.count == 1 && self.serviceCalls.values.count == 1 }
+        XCTAssertEqual(pilotCalls.values.first?.parameters, [.bool("state", true), .integer("temp", 5000), .integer("dimming", 100)])
+        let data = try XCTUnwrap(serviceCalls.values.first?.data)
+        XCTAssertEqual(data["brightness_pct"] as? Int, 100)
+        XCTAssertNil(data["color_temp_kelvin"])
+    }
+
+    func testFailedCommandShowsLocalizedError() async {
+        pilotError = WizConnectionError.timeout
+        wizLights = [makeLight(id: "aa")]
+        let store = await scannedStore()
+
+        store.setPower(store.lights[0], isOn: true)
+
+        await waitUntil { store.statusIsError }
+        XCTAssertEqual(store.statusMessage, L("Ampul yanıt vermedi. Wi-Fi bağlantısını kontrol edip yeniden dene.", .turkish))
+    }
+
+    // MARK: settings
+
+    func testRenameTrimsAndPersistsName() async {
+        wizLights = [makeLight(id: "aa")]
+        let store = await scannedStore()
+
+        store.rename("aa", to: "  Mutfak  ")
+        store.rename("aa", to: "   ")
+
+        XCTAssertEqual(store.lights[0].name, "Mutfak")
+        XCTAssertEqual(defaults.dictionary(forKey: "lightNames") as? [String: String], ["aa": "Mutfak"])
+    }
+
+    func testSaveSigningKeyRejectsInvalidKey() {
+        let store = makeStore()
+        store.signingKeyDraft = "not-a-key"
+        store.saveSigningKey()
+        XCTAssertTrue(store.statusIsError)
+        XCTAssertNil(secrets.read(service: KeychainStore.wizService, account: KeychainStore.wizAccount))
+    }
+
+    func testSaveSigningKeyStoresAndClearsKey() {
+        let store = makeStore()
+        store.signingKeyDraft = " 00112233445566778899AABBCCDDEEFF "
+        store.saveSigningKey()
+        XCTAssertFalse(store.statusIsError)
+        XCTAssertEqual(secrets.read(service: KeychainStore.wizService, account: KeychainStore.wizAccount), "00112233445566778899AABBCCDDEEFF")
+
+        store.signingKeyDraft = ""
+        store.saveSigningKey()
+        XCTAssertNil(secrets.read(service: KeychainStore.wizService, account: KeychainStore.wizAccount))
+    }
+
+    func testImportSigningKeyFindsNestedKey() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        try json(["home": ["integrations": [["udp_signing_key": "00112233445566778899aabbccddeeff"]]]]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let store = makeStore()
+        store.importSigningKey(from: url)
+
+        XCTAssertEqual(store.signingKeyDraft, "00112233445566778899aabbccddeeff")
+        XCTAssertEqual(secrets.read(service: KeychainStore.wizService, account: KeychainStore.wizAccount), "00112233445566778899aabbccddeeff")
+    }
+
+    func testImportSigningKeyReportsMissingKey() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        try json(["home": [:]]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let store = makeStore()
+        store.importSigningKey(from: url)
+
+        XCTAssertTrue(store.statusIsError)
+        XCTAssertEqual(store.statusMessage, L("Dosyada udp_signing_key bulunamadı. WiZ uygulamasından yeni bir yerel entegrasyon dışa aktarımı al.", .turkish))
+    }
+
+    func testConnectHomeAssistantRequiresURLAndToken() {
+        let store = makeStore()
+        store.connectHomeAssistant()
+        XCTAssertTrue(store.statusIsError)
+        XCTAssertNil(defaults.string(forKey: "homeAssistantURL"))
+    }
+
+    func testConnectHomeAssistantPersistsAndScans() async {
+        homeAssistantResult = .success([makeLight(id: "ha:light.desk", provider: .homeAssistant)])
+        let store = makeStore()
+        store.homeAssistantURLDraft = " http://ha.local:8123 "
+        store.homeAssistantTokenDraft = " tok "
+
+        store.connectHomeAssistant()
+
+        XCTAssertEqual(defaults.string(forKey: "homeAssistantURL"), "http://ha.local:8123")
+        XCTAssertEqual(secrets.read(service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount), "tok")
+        await waitUntil { !store.isScanning }
+        XCTAssertEqual(store.lights.map(\.id), ["ha:light.desk"])
+    }
+
+    func testDisconnectHomeAssistantClearsSettings() async throws {
+        try configureHomeAssistant()
+        let store = makeStore()
+
+        store.disconnectHomeAssistant()
+
+        XCTAssertNil(defaults.string(forKey: "homeAssistantURL"))
+        XCTAssertNil(secrets.read(service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount))
+        XCTAssertEqual(store.homeAssistantURLDraft, "")
+        XCTAssertEqual(store.homeAssistantTokenDraft, "")
+        await waitUntil { !store.isScanning }
+    }
+}
