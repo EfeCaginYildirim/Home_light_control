@@ -29,7 +29,7 @@ final class WizClientTests: XCTestCase {
     func testSetPilotSurfacesDeviceRejection() {
         let transport = FakeWizTransport(reply: .success(json(["error": ["code": -32602]])))
         XCTAssertThrowsError(try WizClient.setPilot(ip: "10.0.0.7", parameters: [], signingKey: nil, transport: transport)) { error in
-            guard case WizConnectionError.rejected = error else { return XCTFail("\(error)") }
+            guard case WizConnectionError.signedCommandsRequired = error else { return XCTFail("\(error)") }
         }
     }
 

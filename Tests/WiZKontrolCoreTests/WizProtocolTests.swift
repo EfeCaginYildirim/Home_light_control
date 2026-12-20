@@ -66,8 +66,7 @@ final class WizProtocolTests: XCTestCase {
         for code in [-32602, -32605] {
             let reply = json(["error": ["code": code, "message": "x"]])
             XCTAssertThrowsError(try WizProtocol.validateSetPilotReply(reply, signingKey: nil)) { error in
-                guard case WizConnectionError.rejected(let message) = error else { return XCTFail("\(error)") }
-                XCTAssertTrue(message.contains("imzalı komut"), message)
+                guard case WizConnectionError.signedCommandsRequired = error else { return XCTFail("\(error)") }
             }
         }
     }
@@ -75,16 +74,22 @@ final class WizProtocolTests: XCTestCase {
     func testSignatureErrorWithKeyReportsRejectedKey() {
         let reply = json(["error": ["code": -32602, "message": "x"]])
         XCTAssertThrowsError(try WizProtocol.validateSetPilotReply(reply, signingKey: key)) { error in
-            guard case WizConnectionError.rejected(let message) = error else { return XCTFail("\(error)") }
-            XCTAssertTrue(message.contains("WiZ anahtarı reddedildi"), message)
+            guard case WizConnectionError.keyRejected = error else { return XCTFail("\(error)") }
         }
     }
 
     func testOtherErrorsPassDeviceMessageThrough() {
         let reply = json(["error": ["code": -1, "message": "busy"]])
         XCTAssertThrowsError(try WizProtocol.validateSetPilotReply(reply, signingKey: nil)) { error in
-            guard case WizConnectionError.rejected(let message) = error else { return XCTFail("\(error)") }
+            guard case WizConnectionError.device(let message) = error else { return XCTFail("\(error)") }
             XCTAssertEqual(message, "busy")
+        }
+    }
+
+    func testErrorWithoutMessageHasNoDeviceDetail() {
+        let reply = json(["error": ["code": -1]])
+        XCTAssertThrowsError(try WizProtocol.validateSetPilotReply(reply, signingKey: nil)) { error in
+            guard case WizConnectionError.device(nil) = error else { return XCTFail("\(error)") }
         }
     }
 

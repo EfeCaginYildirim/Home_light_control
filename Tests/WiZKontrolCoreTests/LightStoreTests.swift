@@ -198,7 +198,7 @@ final class LightStoreTests: XCTestCase {
         ])
         let store = await scannedStore()
 
-        store.scene("Odak")
+        store.scene(.focus)
 
         XCTAssertTrue(store.lights.allSatisfy { $0.isOn && $0.brightness == 100 && $0.temperature == 5000 })
         await waitUntil { self.pilotCalls.values.count == 1 && self.serviceCalls.values.count == 1 }
@@ -369,6 +369,47 @@ final class LightStoreTests: XCTestCase {
 
         XCTAssertTrue(store.statusIsError)
         await waitUntil { !store.isScanning }
+    }
+
+    func testWiZRejectionsAreLocalizedFromTypedErrors() async {
+        let cases: [(WizConnectionError, String)] = [
+            (.signedCommandsRequired, "Your WiZ home requires signed commands. Import the WiZ export JSON in Connection Settings."),
+            (.keyRejected, "The WiZ key was rejected. Export a fresh JSON file from the WiZ app and import it again."),
+            (.device("busy"), "busy"),
+            (.device(nil), L("Ampul komutu kabul etmedi.", .english)),
+        ]
+        for (error, expected) in cases {
+            pilotHandler = { _ in throw error }
+            wizLights = [makeLight(id: "aa")]
+            let store = await scannedStore()
+            store.language = .english
+
+            store.setPower(store.lights[0], isOn: true)
+
+            await waitUntil { store.statusIsError }
+            XCTAssertEqual(store.statusMessage, expected)
+        }
+    }
+
+    func testScenePresetsDefineTemperatureAndBrightness() {
+        XCTAssertEqual(ScenePreset.allCases, [.relax, .focus, .night])
+        XCTAssertEqual(ScenePreset.relax.kelvin, 2700)
+        XCTAssertEqual(ScenePreset.relax.brightness, 55)
+        XCTAssertEqual(ScenePreset.focus.kelvin, 5000)
+        XCTAssertEqual(ScenePreset.focus.brightness, 100)
+        XCTAssertEqual(ScenePreset.night.kelvin, 2400)
+        XCTAssertEqual(ScenePreset.night.brightness, 12)
+        XCTAssertEqual(ScenePreset.focus.title(.english), "Focus")
+    }
+
+    func testNightSceneIsSentForNightPreset() async {
+        wizLights = [makeLight(id: "aa")]
+        let store = await scannedStore()
+
+        store.scene(.night)
+
+        await waitUntil { self.pilotCalls.values.count == 1 }
+        XCTAssertEqual(pilotCalls.values.first?.parameters, [.bool("state", true), .integer("temp", 2400), .integer("dimming", 12)])
     }
 
     // MARK: settings
