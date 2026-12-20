@@ -177,13 +177,10 @@ struct LightCard: View {
     }
 
     private func saveName() {
-        let trimmedName = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty else {
-            store.statusMessage = L("Ampul adı boş olamaz.", store.language)
-            store.statusIsError = true
-            return
+        store.rename(light.id, to: nameDraft)
+        // The store reports an empty name; keep the field open so it can be fixed.
+        if !nameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            isEditingName = false
         }
-        store.rename(light.id, to: trimmedName)
-        isEditingName = false
     }
 }

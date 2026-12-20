@@ -5,20 +5,27 @@ import Combine
 public final class LightStore: ObservableObject {
     @Published public private(set) var lights: [SmartLight] = []
     @Published public var isScanning = false
-    @Published public var statusMessage: String?
-    @Published public var statusIsError = false
+    @Published public private(set) var statusMessage: String?
+    @Published public private(set) var statusIsError = false
     @Published public var isShowingSettings = false
     @Published public var signingKeyDraft = ""
     @Published public var homeAssistantURLDraft: String
     @Published public var homeAssistantTokenDraft = ""
     @Published public var language: AppLanguage {
-        didSet { defaults.set(language.rawValue, forKey: AppLanguage.defaultsKey) }
+        didSet {
+            defaults.set(language.rawValue, forKey: AppLanguage.defaultsKey)
+            applyDisplayNames()
+        }
     }
 
     private let dependencies: LightStoreDependencies
     private let defaults: UserDefaults
     private let namesKey = "lightNames"
     private var savedNames: [String: String]
+    /// Names as reported by discovery, before custom names or translation.
+    private var discoveredNames: [String: String] = [:]
+    /// Generic names the WiZ client assigns; shown translated unless renamed.
+    private static let defaultNameKeys: Set<String> = ["WiZ ampul", "WiZ şerit"]
     private let savedHomeAssistantURLKey = "homeAssistantURL"
 
     // Saved connection settings, cached so commands don't hit the Keychain each time.
@@ -85,11 +92,9 @@ public final class LightStore: ObservableObject {
                 guard case .failure(let error) = result else { return nil }
                 return localizedErrorMessage(error, language: self.language)
             }
-            self.lights = found.map { light in
-                var copy = light
-                if let name = self.savedNames[light.id] { copy.name = name }
-                return copy
-            }
+            self.discoveredNames = Dictionary(found.map { ($0.id, $0.name) }, uniquingKeysWith: { $1 })
+            self.lights = found
+            self.applyDisplayNames()
             self.confirmedLights = Dictionary(self.lights.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
             if errors.isEmpty {
                 self.statusMessage = found.isEmpty ? L("Ampul bulunamadı.", self.language) : LF("%d ampul bağlandı", self.language, found.count)
@@ -110,7 +115,11 @@ public final class LightStore: ObservableObject {
 
     public func rename(_ id: String, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
+        guard !name.isEmpty else {
+            statusMessage = L("Ampul adı boş olamaz.", language)
+            statusIsError = true
+            return
+        }
         savedNames[id] = name
         defaults.set(savedNames, forKey: namesKey)
         update(id) { $0.name = name }
@@ -287,6 +296,17 @@ public final class LightStore: ObservableObject {
         statusMessage = localizedErrorMessage(error, language: language)
         statusIsError = true
         errorLightID = id
+    }
+
+    /// Shows the user's custom name, or the discovered name (translated if generic).
+    private func applyDisplayNames() {
+        for index in lights.indices {
+            let id = lights[index].id
+            let discovered = discoveredNames[id] ?? lights[index].name
+            let name = savedNames[id] ?? (Self.defaultNameKeys.contains(discovered) ? L(discovered, language) : discovered)
+            lights[index].name = name
+            confirmedLights[id]?.name = name
+        }
     }
 
     private func update(_ id: String, change: (inout SmartLight) -> Void) {

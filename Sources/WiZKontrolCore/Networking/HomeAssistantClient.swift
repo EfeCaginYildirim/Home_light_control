@@ -6,14 +6,7 @@ enum HomeAssistantError: LocalizedError {
     case unauthorized
     case server(String)
 
-    var errorDescription: String? {
-        switch self {
-        case .invalidURL: return "Home Assistant server URL must start with http:// or https://."
-        case .invalidResponse: return "Home Assistant returned an unreadable response."
-        case .unauthorized: return "Home Assistant rejected the access token. Check it in Settings → Profile → Long-Lived Access Tokens."
-        case .server(let detail): return "Home Assistant: \(detail)"
-        }
-    }
+    var errorDescription: String? { message(language: .system) }
 
     func message(language: AppLanguage) -> String {
         switch self {
