@@ -9,6 +9,11 @@ in [`docs/release-notes/`](docs/release-notes/).
 
 ## [Unreleased]
 
+### Accessibility
+- VoiceOver reads each light switch with the light's name, announces brightness
+  and white temperature sliders with their values, labels icon-only buttons and
+  skips decorative symbols.
+
 ### Security
 - Home Assistant URLs containing credentials, a query or a fragment are
   rejected; the settings show a warning when the URL uses plain http.
@@ -41,6 +46,8 @@ in [`docs/release-notes/`](docs/release-notes/).
   light no longer hides an earlier error.
 - Importing a WiZ JSON with a malformed key says so instead of "key not found";
   a failed Keychain delete on Home Assistant disconnect is reported.
+- Default WiZ light names ("WiZ bulb", "WiZ strip") and Home Assistant error
+  descriptions follow the app language instead of always Turkish/English.
 - WiZ rejection messages ("signed commands required", "key rejected", device
   errors) are translated in every language.
 - Blocking WiZ socket calls run on a dedicated queue, so offline bulbs no longer
