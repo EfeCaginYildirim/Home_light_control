@@ -10,7 +10,7 @@ enum HomeAssistantError: LocalizedError {
 
     func message(language: AppLanguage) -> String {
         switch self {
-        case .invalidURL: L("Home Assistant adresi http:// veya https:// ile başlamalı.", language)
+        case .invalidURL: L("Home Assistant adresi http:// veya https:// ile başlamalı; kullanıcı adı, ? veya # içermemeli.", language)
         case .invalidResponse: L("Home Assistant anlaşılmayan bir yanıt verdi.", language)
         case .unauthorized: L("Home Assistant erişim belirtecini reddetti. Ayarlar → Profil → Uzun ömürlü erişim belirteçleri bölümünü kontrol et.", language)
         case .server(let detail): LF("Home Assistant: %@", language, detail)
