@@ -32,6 +32,8 @@ in [`docs/release-notes/`](docs/release-notes/).
 - Release notes moved to `docs/release-notes/`; this changelog added.
 
 ### Fixed
+- An empty "Settings" window no longer opens when the app starts; opening the
+  app again while it runs shows the menu bar popover.
 - WiZ commands to a bulb that does not answer now time out after 1.1 s instead
   of waiting forever (the receive timeout was rejected by macOS and ignored).
 - Invalid or missing bulb IPs fail immediately instead of being sent to the
