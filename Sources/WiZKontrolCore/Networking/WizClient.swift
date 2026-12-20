@@ -42,11 +42,14 @@ protocol WizTransport: Sendable {
 
 /// Blocking BSD-socket transport used by the app.
 struct BSDWizTransport: WizTransport {
+    var port: UInt16 = WizProtocol.port
+    var timeoutMilliseconds: Int32 = 1100
+
     func request(ip: String, payload: Data) throws -> Data {
         let fd = try BSDSocket.make(broadcast: false)
         defer { close(fd) }
-        BSDSocket.setReceiveTimeout(fd, milliseconds: 1100)
-        let target = BSDSocket.address(ip: ip, port: WizProtocol.port)
+        BSDSocket.setReceiveTimeout(fd, milliseconds: timeoutMilliseconds)
+        let target = BSDSocket.address(ip: ip, port: port)
         BSDSocket.send(payload, through: fd, to: target)
         guard let (data, _) = BSDSocket.receive(from: fd) else { throw WizConnectionError.timeout }
         return data
