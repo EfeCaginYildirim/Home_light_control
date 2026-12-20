@@ -44,12 +44,11 @@ tests run without a network or Keychain access.
 
 ```sh
 swift build                 # debug build of the app and core library
-swift run WiZKontrol        # run the menu bar app from the terminal
 swift test                  # run the XCTest suite
 swift test --enable-code-coverage
 ```
 
-You can also open `Package.swift` in Xcode.
+You can also open `Package.swift` in Xcode. To try the full app (with Info.plist, icon and Sparkle), build it with `./build-release.sh`.
 
 ## Release
 
