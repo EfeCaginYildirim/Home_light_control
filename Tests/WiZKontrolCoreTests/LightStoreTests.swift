@@ -469,6 +469,21 @@ final class LightStoreTests: XCTestCase {
         XCTAssertEqual(store.statusMessage, L("Dosyada udp_signing_key bulunamadı. WiZ uygulamasından yeni bir yerel entegrasyon dışa aktarımı al.", .turkish))
     }
 
+    func testPlainHTTPHomeAssistantURLIsFlaggedAsInsecure() {
+        let store = makeStore()
+        let cases = [
+            "http://ha.local:8123": true,
+            " HTTP://192.168.1.2:8123 ": true,
+            "https://ha.example": false,
+            "": false,
+            "not a url": false,
+        ]
+        for (url, insecure) in cases {
+            store.homeAssistantURLDraft = url
+            XCTAssertEqual(store.homeAssistantURLIsInsecure, insecure, url)
+        }
+    }
+
     func testConnectHomeAssistantRequiresURLAndToken() {
         let store = makeStore()
         store.connectHomeAssistant()
