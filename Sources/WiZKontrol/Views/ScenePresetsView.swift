@@ -17,6 +17,8 @@ struct ScenePresetsView: View {
                         .homeGlass(cornerRadius: 9)
                 }
                 .buttonStyle(.plain)
+                // Read the scene name, not the decorative symbol.
+                .accessibilityLabel(scene.title(store.language))
             }
         }
     }

@@ -1,11 +1,10 @@
 import SwiftUI
 import AppKit
-import Sparkle
 import WiZKontrolCore
 
 struct MenuContentView: View {
     @ObservedObject var store: LightStore
-    let updaterController: SPUStandardUpdaterController
+    let checkForUpdates: () -> Void
     let openDetails: () -> Void
 
     var body: some View {
@@ -67,7 +66,7 @@ struct MenuContentView: View {
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button { updaterController.checkForUpdates(nil) } label: {
+                Button(action: checkForUpdates) {
                     Label(L("Güncellemeleri denetle", store.language), systemImage: "arrow.down.circle")
                         .font(.system(size: 10, weight: .semibold))
                 }
@@ -103,6 +102,7 @@ struct MenuContentView: View {
                 if store.isScanning { ProgressView().controlSize(.small) }
                 else { Image(systemName: "arrow.clockwise") }
             }
+            .accessibilityLabel(L("Ampulleri yeniden tara", store.language))
             .buttonStyle(.borderless)
             .help(L("Ampulleri yeniden tara", store.language))
             .disabled(store.isScanning)
@@ -114,6 +114,7 @@ struct MenuContentView: View {
     private var emptyState: some View {
         VStack(spacing: 10) {
             Image(systemName: "lightbulb.2")
+                .accessibilityHidden(true)
                 .font(.system(size: 25, weight: .regular))
                 .foregroundStyle(Color.secondary.opacity(0.65))
             Text(L("Ampul bulunamadı", store.language))
@@ -140,6 +141,7 @@ struct QuickLightRow: View {
     var body: some View {
         HStack(spacing: 9) {
             Image(systemName: "lightbulb.max.fill")
+                .accessibilityHidden(true)
                 .foregroundStyle(light.isOn ? .orange : .secondary)
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
@@ -147,7 +149,7 @@ struct QuickLightRow: View {
                 Text(light.ipAddress ?? light.model).font(.system(size: 9, weight: .medium)).foregroundStyle(.tertiary)
             }
             Spacer()
-            Toggle("", isOn: Binding(get: { light.isOn }, set: { store.setPower(light, isOn: $0) }))
+            Toggle(light.name, isOn: Binding(get: { light.isOn }, set: { store.setPower(light, isOn: $0) }))
                 .labelsHidden().toggleStyle(.switch).controlSize(.mini)
         }
         .padding(.horizontal, 10).padding(.vertical, 8)

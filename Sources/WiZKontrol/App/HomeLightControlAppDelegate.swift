@@ -36,7 +36,7 @@ final class HomeLightControlAppDelegate: NSObject, NSApplicationDelegate, NSPopo
         let menuController = NSHostingController(
             rootView: MenuContentView(
                 store: store,
-                updaterController: updaterController,
+                checkForUpdates: { [weak self] in self?.updaterController.checkForUpdates(nil) },
                 openDetails: { [weak self] in self?.openDetailsWindow() }
             )
         )
@@ -70,7 +70,10 @@ final class HomeLightControlAppDelegate: NSObject, NSApplicationDelegate, NSPopo
             return
         }
 
-        let content = DetailedControlsView(store: store, updaterController: updaterController)
+        let content = DetailedControlsView(
+            store: store,
+            checkForUpdates: { [weak self] in self?.updaterController.checkForUpdates(nil) }
+        )
         let window = NSWindow(contentViewController: NSHostingController(rootView: content))
         window.title = "Home Light Control"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]

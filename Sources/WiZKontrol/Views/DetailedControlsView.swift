@@ -1,11 +1,10 @@
 import SwiftUI
 import AppKit
-import Sparkle
 import WiZKontrolCore
 
 struct DetailedControlsView: View {
     @ObservedObject var store: LightStore
-    let updaterController: SPUStandardUpdaterController
+    let checkForUpdates: () -> Void
     private let columns = [GridItem(.adaptive(minimum: 320), spacing: 14)]
 
     var body: some View {
@@ -26,7 +25,7 @@ struct DetailedControlsView: View {
                     Spacer(minLength: 10)
                     Button { store.scan() } label: { Label(L("Yeniden tara", store.language), systemImage: "arrow.clockwise") }
                         .disabled(store.isScanning)
-                    Button { updaterController.checkForUpdates(nil) } label: {
+                    Button(action: checkForUpdates) {
                         Label(L("Güncellemeleri denetle", store.language), systemImage: "arrow.down.circle")
                     }
                     .buttonStyle(.bordered)
@@ -44,7 +43,7 @@ struct DetailedControlsView: View {
                     .frame(maxWidth: .infinity, minHeight: 220)
                 } else if store.lights.isEmpty {
                     VStack(spacing: 12) {
-                        Image(systemName: "lightbulb.2").font(.system(size: 30)).foregroundStyle(.secondary)
+                        Image(systemName: "lightbulb.2").accessibilityHidden(true).font(.system(size: 30)).foregroundStyle(.secondary)
                         Text(L("Ampul bulunamadı", store.language)).font(.system(size: 15, weight: .semibold))
                         Text(L("Mac'in ve WiZ ampullerinin aynı Wi-Fi ağına bağlı olduğundan emin ol.", store.language))
                             .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -106,6 +105,7 @@ struct LightCard: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10).fill(light.isOn ? lightColor.opacity(0.18) : Color.gray.opacity(0.1))
                     Image(systemName: "lightbulb.max.fill")
+                        .accessibilityHidden(true)
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(light.isOn ? lightColor : Color.gray.opacity(0.7))
                 }
@@ -117,42 +117,51 @@ struct LightCard: View {
                                 .font(.system(size: 12, weight: .semibold)).textFieldStyle(.roundedBorder).onSubmit(saveName)
                             Button(action: saveName) { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
                                 .buttonStyle(.plain).help(L("Ampul adını kaydet", store.language))
+                                .accessibilityLabel(L("Ampul adını kaydet", store.language))
                             Button { nameDraft = light.name; isEditingName = false } label: {
                                 Image(systemName: "xmark.circle").foregroundStyle(.secondary)
                             }
                             .buttonStyle(.plain).help(L("Vazgeç", store.language))
+                            .accessibilityLabel(L("Vazgeç", store.language))
                         } else {
                             Text(light.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                             Button { nameDraft = light.name; isEditingName = true } label: {
                                 Image(systemName: "pencil").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
                             }
                             .buttonStyle(.plain).help(L("Ampul adını düzenle — bu Mac'te WiZ Kontrol için kaydedilir", store.language))
+                            .accessibilityLabel(L("Ampul adını düzenle", store.language))
                         }
                     }
                     Text(light.ipAddress.map { "\($0)  ·  \(light.model)" } ?? light.model)
                         .font(.system(size: 9, weight: .medium)).foregroundStyle(.tertiary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                Toggle("", isOn: Binding(get: { light.isOn }, set: { store.setPower(light, isOn: $0) }))
+                Toggle(light.name, isOn: Binding(get: { light.isOn }, set: { store.setPower(light, isOn: $0) }))
                     .labelsHidden().toggleStyle(.switch).controlSize(.mini)
             }
 
             if light.supportsBrightness {
                 HStack(spacing: 8) {
-                    Image(systemName: "sun.min").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Image(systemName: "sun.min").accessibilityHidden(true).font(.system(size: 10)).foregroundStyle(.secondary)
                     Slider(value: Binding(get: { light.brightness }, set: { store.setBrightness(light, value: $0, commit: false) }), in: 1...100,
                            onEditingChanged: { editing in if !editing { store.setBrightness(light, value: light.brightness, commit: true) } })
+                        .accessibilityLabel(L("Parlaklık", store.language))
+                        .accessibilityValue("\(Int(light.brightness.rounded()))%")
                     Text("\(Int(light.brightness.rounded()))%")
+                        .accessibilityHidden(true)
                         .font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary).frame(width: 32, alignment: .trailing)
                 }
             }
 
             if light.supportsColorTemperature {
                 HStack(spacing: 8) {
-                    Image(systemName: "thermometer.medium").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Image(systemName: "thermometer.medium").accessibilityHidden(true).font(.system(size: 10)).foregroundStyle(.secondary)
                     Slider(value: Binding(get: { light.temperature }, set: { store.setTemperature(light, value: $0, commit: false) }), in: 2200...6500,
                            onEditingChanged: { editing in if !editing { store.setTemperature(light, value: light.temperature, commit: true) } })
+                        .accessibilityLabel(L("Beyaz tonu", store.language))
+                        .accessibilityValue("\(Int(light.temperature.rounded())) K")
                     Text("\(Int(light.temperature.rounded()))K")
+                        .accessibilityHidden(true)
                         .font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
                 }
             }
