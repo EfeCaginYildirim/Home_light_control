@@ -40,6 +40,8 @@ public final class LightStore: ObservableObject {
     private var commandGeneration: [String: Int] = [:]
     /// The light whose failed command produced the current error, if any.
     private var errorLightID: String?
+    /// A scan was requested while one was running (e.g. after changing settings).
+    private var rescanRequested = false
 
     /// Creates the store with live Keychain, UserDefaults and network access and starts a scan.
     public convenience init() {
@@ -61,7 +63,10 @@ public final class LightStore: ObservableObject {
     }
 
     public func scan() {
-        guard !isScanning else { return }
+        guard !isScanning else {
+            rescanRequested = true
+            return
+        }
         isScanning = true
         statusMessage = nil
         errorLightID = nil
@@ -96,6 +101,11 @@ public final class LightStore: ObservableObject {
             self.lights = found
             self.applyDisplayNames()
             self.confirmedLights = Dictionary(self.lights.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+            if self.rescanRequested {
+                self.rescanRequested = false
+                self.scan()
+                return
+            }
             if errors.isEmpty {
                 self.statusMessage = found.isEmpty ? L("Ampul bulunamadı.", self.language) : LF("%d ampul bağlandı", self.language, found.count)
                 self.statusIsError = false
@@ -129,27 +139,32 @@ public final class LightStore: ObservableObject {
     }
 
     public func setPower(_ light: SmartLight, isOn: Bool) {
-        update(light.id) { $0.isOn = isOn }
-        send(light, parameters: [.bool("state", isOn)], service: isOn ? "turn_on" : "turn_off")
+        let change: (inout SmartLight) -> Void = { $0.isOn = isOn }
+        update(light.id, change: change)
+        send(light, parameters: [.bool("state", isOn)], service: isOn ? "turn_on" : "turn_off", applies: change)
     }
 
     public func setBrightness(_ light: SmartLight, value: Double, commit: Bool) {
         update(light.id) { $0.brightness = value }
         if commit {
-            send(light, parameters: [.bool("state", true), .integer("dimming", Int(value.rounded()))], data: ["brightness_pct": Int(value.rounded())])
+            send(light, parameters: [.bool("state", true), .integer("dimming", Int(value.rounded()))], data: ["brightness_pct": Int(value.rounded())],
+                 applies: { $0.isOn = true; $0.brightness = value })
         }
     }
 
     public func setTemperature(_ light: SmartLight, value: Double, commit: Bool) {
         update(light.id) { $0.temperature = value }
         if commit {
-            send(light, parameters: [.bool("state", true), .integer("temp", Int(value.rounded()))], data: ["color_temp_kelvin": Int(value.rounded())])
+            send(light, parameters: [.bool("state", true), .integer("temp", Int(value.rounded()))], data: ["color_temp_kelvin": Int(value.rounded())],
+                 applies: { $0.isOn = true; $0.temperature = value })
         }
     }
 
     public func setColor(_ light: SmartLight, red: Int, green: Int, blue: Int) {
-        update(light.id) { $0.red = red; $0.green = green; $0.blue = blue; $0.isOn = true }
-        send(light, parameters: [.bool("state", true), .integer("r", red), .integer("g", green), .integer("b", blue)], data: ["rgb_color": [red, green, blue]])
+        let change: (inout SmartLight) -> Void = { $0.red = red; $0.green = green; $0.blue = blue; $0.isOn = true }
+        update(light.id, change: change)
+        send(light, parameters: [.bool("state", true), .integer("r", red), .integer("g", green), .integer("b", blue)], data: ["rgb_color": [red, green, blue]],
+             applies: change)
     }
 
     public func setAllPower(_ isOn: Bool) {
@@ -158,11 +173,15 @@ public final class LightStore: ObservableObject {
 
     public func scene(_ preset: ScenePreset) {
         for light in lights {
-            update(light.id) { $0.isOn = true; $0.temperature = Double(preset.kelvin); $0.brightness = Double(preset.brightness) }
+            let change: (inout SmartLight) -> Void = {
+                $0.isOn = true; $0.temperature = Double(preset.kelvin); $0.brightness = Double(preset.brightness)
+            }
+            update(light.id, change: change)
             send(
                 light,
                 parameters: [.bool("state", true), .integer("temp", preset.kelvin), .integer("dimming", preset.brightness)],
-                data: sceneData(light, kelvin: preset.kelvin, brightness: preset.brightness)
+                data: sceneData(light, kelvin: preset.kelvin, brightness: preset.brightness),
+                applies: change
             )
         }
     }
@@ -249,11 +268,18 @@ public final class LightStore: ObservableObject {
         saveSigningKey()
     }
 
-    private func send(_ light: SmartLight, parameters: [WizParameter], service: String = "turn_on", data: [String: Any] = [:]) {
+    /// Sends a command; `applies` describes exactly the fields it sets on the bulb,
+    /// which become the confirmed state once the bulb accepts it.
+    private func send(
+        _ light: SmartLight,
+        parameters: [WizParameter],
+        service: String = "turn_on",
+        data: [String: Any] = [:],
+        applies: @escaping (inout SmartLight) -> Void
+    ) {
         let id = light.id
         let generation = (commandGeneration[id] ?? 0) + 1
         commandGeneration[id] = generation
-        let expected = lights.first { $0.id == id }
         let signingKey = signingKey
         let server = homeAssistantURL
         let token = homeAssistantToken ?? ""
@@ -267,16 +293,17 @@ public final class LightStore: ObservableObject {
                 } else {
                     try await dependencies.callHomeAssistant(server, token, light.nativeID, service, data)
                 }
-                self?.commandSucceeded(id: id, generation: generation, state: expected)
+                self?.commandSucceeded(id: id, generation: generation, applies: applies)
             } catch {
                 self?.commandFailed(id: id, generation: generation, error: error)
             }
         }
     }
 
-    private func commandSucceeded(id: String, generation: Int, state: SmartLight?) {
+    private func commandSucceeded(id: String, generation: Int, applies: (inout SmartLight) -> Void) {
+        // The bulb accepted these fields even if a newer command is still pending.
+        if confirmedLights[id] != nil { applies(&confirmedLights[id]!) }
         guard commandGeneration[id] == generation else { return }
-        if let state { confirmedLights[id] = state }
         // Clear informational messages and this light's own error, but keep
         // an error that another light's command is still showing.
         if !statusIsError || errorLightID == id {
