@@ -46,6 +46,21 @@ final class HomeLightControlAppDelegate: NSObject, NSApplicationDelegate, NSPopo
         self.popover = popover
     }
 
+    /// Opening the app again (Finder, Launchpad, `open`) shows the menu bar
+    /// popover; returning false stops SwiftUI from opening a window itself.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let detailWindow, detailWindow.isVisible {
+            NSApp.activate(ignoringOtherApps: true)
+            detailWindow.makeKeyAndOrderFront(nil)
+        } else if popover?.isShown != true {
+            // The user opened the app explicitly, so taking focus is expected;
+            // an inactive app cannot present the popover.
+            NSApp.activate(ignoringOtherApps: true)
+            DispatchQueue.main.async { [weak self] in self?.showPopover() }
+        }
+        return false
+    }
+
     @objc private func togglePopover(_ sender: Any?) {
         if let detailWindow, detailWindow.isVisible {
             NSApp.activate(ignoringOtherApps: true)
