@@ -373,6 +373,32 @@ final class LightStoreTests: XCTestCase {
         XCTAssertEqual(homeAssistantServers.values, ["http://ha.local:8123"])
     }
 
+    func testRefreshIfIdleScansWhenNoScanIsRunning() async throws {
+        try configureHomeAssistant()
+        homeAssistantResult = .success([makeLight(id: "ha:light.desk", provider: .homeAssistant)])
+        let store = makeStore()
+
+        store.refreshIfIdle()
+
+        XCTAssertTrue(store.isScanning)
+        await waitUntil { !store.isScanning }
+        XCTAssertEqual(homeAssistantServers.values.count, 1)
+        XCTAssertEqual(store.lights.map(\.id), ["ha:light.desk"])
+    }
+
+    func testRefreshIfIdleDoesNotQueueASecondScanWhileOneIsRunning() async throws {
+        try configureHomeAssistant()
+        let store = makeStore()
+        store.scan() // e.g. the launch scan
+
+        store.refreshIfIdle() // popover opened while it is still running
+
+        await waitUntil { !store.isScanning }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertFalse(store.isScanning)
+        XCTAssertEqual(homeAssistantServers.values.count, 1, "opening the menu mid-scan must not trigger another scan")
+    }
+
     func testSuccessForOneLightKeepsAnotherLightsError() async {
         pilotHandler = { call in
             if call.ip == "10.0.0.1" { throw WizConnectionError.timeout }
