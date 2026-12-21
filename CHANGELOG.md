@@ -9,6 +9,10 @@ in [`docs/release-notes/`](docs/release-notes/).
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-22
+
+User-facing notes: [docs/release-notes/v2.2.1.md](docs/release-notes/v2.2.1.md)
+
 ### Changed
 - Opening the menu bar popover refreshes the light list, so bulbs switched
   from another app or the wall switch show their current state. No extra scan
