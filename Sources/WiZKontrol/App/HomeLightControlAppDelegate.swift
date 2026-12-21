@@ -105,6 +105,7 @@ final class HomeLightControlAppDelegate: NSObject, NSApplicationDelegate, NSPopo
 
     private func showPopover() {
         guard let popover, let button = statusItem?.button else { return }
+        store.refreshIfIdle()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         monitorForOutsideClicks()
     }

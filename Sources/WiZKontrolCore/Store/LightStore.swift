@@ -62,6 +62,14 @@ public final class LightStore: ObservableObject {
         if autoScan { scan() }
     }
 
+    /// Refreshes the light list when the menu opens. Unlike `scan()`, it does
+    /// nothing while a scan is already running (for example the launch scan),
+    /// so opening the menu never stacks a second scan on top.
+    public func refreshIfIdle() {
+        guard !isScanning else { return }
+        scan()
+    }
+
     public func scan() {
         guard !isScanning else {
             rescanRequested = true
