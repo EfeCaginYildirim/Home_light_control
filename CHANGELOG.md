@@ -9,6 +9,14 @@ in [`docs/release-notes/`](docs/release-notes/).
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-22
+
+User-facing notes: [docs/release-notes/v2.2.2.md](docs/release-notes/v2.2.2.md)
+
+### Fixed
+- The menu bar popover takes focus when it opens, so its controls no longer
+  look inactive (the details button stayed gray) until clicked once.
+
 ## [2.2.1] - 2026-12-22
 
 User-facing notes: [docs/release-notes/v2.2.1.md](docs/release-notes/v2.2.1.md)
