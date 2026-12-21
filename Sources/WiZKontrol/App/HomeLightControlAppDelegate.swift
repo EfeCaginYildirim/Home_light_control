@@ -106,8 +106,23 @@ final class HomeLightControlAppDelegate: NSObject, NSApplicationDelegate, NSPopo
     private func showPopover() {
         guard let popover, let button = statusItem?.button else { return }
         store.refreshIfIdle()
+        // A menu bar click doesn't activate the app, so the popover would open
+        // unfocused: controls look inactive (the prominent button stays gray)
+        // until the user clicks inside it once. Take focus right away instead.
+        activateApp()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
         monitorForOutsideClicks()
+    }
+
+    /// `activate(ignoringOtherApps:)` is deprecated from macOS 14, where apps
+    /// activate cooperatively; a click on our own status item allows it.
+    private func activateApp() {
+        if #available(macOS 14, *) {
+            NSApp.activate()
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+        }
     }
 
     private func monitorForOutsideClicks() {
