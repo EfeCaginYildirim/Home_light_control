@@ -53,7 +53,10 @@ You can also open `Package.swift` in Xcode. To try the full app (with Info.plist
 ## Release
 
 1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist`.
-2. Add `docs/release-notes/vX.Y.Z.md` (Turkish, shown by Sparkle) and move the
+2. Add `docs/release-notes/vX.Y.Z.md` (Turkish), `vX.Y.Z.en.md` and
+   `vX.Y.Z.fr.md`. Publish them with the release and give each its own
+   `<sparkle:releaseNotesLink xml:lang="…">` in `appcast.xml` (`en` first, as
+   the fallback), so the update window follows the system language. Move the
    `Unreleased` entries in [`CHANGELOG.md`](CHANGELOG.md) under the new version.
 3. Run `./build-release.sh [output-dir]`. It builds a universal (Apple Silicon +
    Intel) app and a drag-and-drop DMG in `build/` by default.
