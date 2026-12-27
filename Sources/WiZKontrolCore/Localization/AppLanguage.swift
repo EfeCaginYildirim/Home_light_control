@@ -75,7 +75,6 @@ private let translations: [String: (String, String, String)] = [
     "Tümünü aç": ("Tümünü aç", "Turn all on", "Tout allumer"),
     "Güncellemeleri denetle": ("Güncellemeleri denetle", "Check for updates", "Rechercher des mises à jour"),
     "Ayarlar": ("Ayarlar", "Settings", "Réglages"),
-    "Bağlantı ve ayarlar": ("Bağlantı ve ayarlar", "Connections and settings", "Connexions et réglages"),
     "Bağlantı ayarları": ("Bağlantı ayarları", "Connection settings", "Réglages de connexion"),
     "Renk, parlaklık ve beyaz tonu her ampul kartından ayarlanır.": ("Renk, parlaklık ve beyaz tonu her ışık kartından ayarlanır.", "Adjust color, brightness, and white temperature on each light card.", "Réglez la couleur, la luminosité et la température du blanc sur chaque carte."),
     "Rahatla": ("Rahatla", "Relax", "Détente"),

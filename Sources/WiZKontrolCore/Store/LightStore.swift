@@ -7,7 +7,6 @@ public final class LightStore: ObservableObject {
     @Published public var isScanning = false
     @Published public private(set) var statusMessage: String?
     @Published public private(set) var statusIsError = false
-    @Published public var isShowingSettings = false
     @Published public private(set) var customPresets: [CustomPreset] = []
     /// The preset open in the editor; nil when the editor is closed.
     @Published public var presetDraft: CustomPreset?

@@ -73,13 +73,6 @@ struct MenuContentView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
             }
-            DisclosureGroup(isExpanded: $store.isShowingSettings) {
-                ConnectionSettingsContent(store: store)
-            } label: {
-                Label(L("Bağlantı ve ayarlar", store.language), systemImage: "slider.horizontal.3")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.primary)
-            }
         }
         .padding(16)
         .frame(width: 350)

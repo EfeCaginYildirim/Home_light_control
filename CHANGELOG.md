@@ -9,6 +9,14 @@ in [`docs/release-notes/`](docs/release-notes/).
 
 ## [Unreleased]
 
+## [2.3.3] - 2026-12-28
+
+User-facing notes: [docs/release-notes/v2.3.3.md](docs/release-notes/v2.3.3.md)
+
+### Removed
+- The expanding settings section in the menu bar popover. Settings are in the
+  color and detailed controls window.
+
 ## [2.3.2] - 2026-12-27
 
 User-facing notes: [docs/release-notes/v2.3.2.md](docs/release-notes/v2.3.2.md)
