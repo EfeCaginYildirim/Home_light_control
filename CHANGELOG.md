@@ -9,6 +9,15 @@ in [`docs/release-notes/`](docs/release-notes/).
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-27
+
+User-facing notes: [docs/release-notes/v2.3.1.md](docs/release-notes/v2.3.1.md)
+
+### Fixed
+- With the Graphite accent color, prominent buttons (details, Home Assistant
+  connect) no longer lose their label in the focused menu bar popover. The
+  2.3.0 fix did not cover this case.
+
 ## [2.3.0] - 2026-12-27
 
 User-facing notes: [docs/release-notes/v2.3.0.md](docs/release-notes/v2.3.0.md)
