@@ -9,6 +9,18 @@ in [`docs/release-notes/`](docs/release-notes/).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-27
+
+User-facing notes: [docs/release-notes/v2.3.0.md](docs/release-notes/v2.3.0.md)
+
+### Added
+- Custom presets: save your own name, brightness and white tone or color, and
+  apply it to every light from the menu bar popover or the main window.
+
+### Fixed
+- The details button and the settings text stay readable when the macOS accent
+  color is Graphite.
+
 ## [2.2.2] - 2026-12-22
 
 User-facing notes: [docs/release-notes/v2.2.2.md](docs/release-notes/v2.2.2.md)

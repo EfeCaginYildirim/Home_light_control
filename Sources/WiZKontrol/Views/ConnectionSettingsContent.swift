@@ -35,12 +35,12 @@ struct ConnectionSettingsContent: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Text(L("Home Assistant profilinde Güvenlik bölümünden uzun ömürlü erişim belirteci oluştur.", store.language))
-                        .font(.system(size: 10)).foregroundStyle(.tertiary)
+                        .font(.system(size: 10)).foregroundStyle(.secondary)
                     HStack {
                         Button { store.connectHomeAssistant() } label: {
                             Label(L("Bağlan ve ışıkları ekle", store.language), systemImage: "link")
                         }
-                        .buttonStyle(.borderedProminent)
+                        .readableProminentButton()
                         Button(L("Home Assistant bağlantısını kaldır", store.language)) { store.disconnectHomeAssistant() }
                             .buttonStyle(.bordered)
                     }
@@ -64,7 +64,7 @@ struct ConnectionSettingsContent: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     Text(L("Dışa aktarım bağlantısı 15 dakika geçerli. Anahtar bu Mac'in Anahtar Zinciri'nde saklanır. WiZ uygulamasındaki Settings → Current Home → Security alanında yerel iletişim açık olmalı.", store.language))
-                        .font(.system(size: 9)).foregroundStyle(.tertiary)
+                        .font(.system(size: 9)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(L("Anahtarı elle eklemek istersen:", store.language))
                         .font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)

@@ -8,6 +8,9 @@ public final class LightStore: ObservableObject {
     @Published public private(set) var statusMessage: String?
     @Published public private(set) var statusIsError = false
     @Published public var isShowingSettings = false
+    @Published public private(set) var customPresets: [CustomPreset] = []
+    /// The preset open in the editor; nil when the editor is closed.
+    @Published public var presetDraft: CustomPreset?
     @Published public var signingKeyDraft = ""
     @Published public var homeAssistantURLDraft: String
     @Published public var homeAssistantTokenDraft = ""
@@ -21,6 +24,7 @@ public final class LightStore: ObservableObject {
     private let dependencies: LightStoreDependencies
     private let defaults: UserDefaults
     private let namesKey = "lightNames"
+    private let customPresetsKey = "customPresets"
     private var savedNames: [String: String]
     /// Names as reported by discovery, before custom names or translation.
     private var discoveredNames: [String: String] = [:]
@@ -52,6 +56,8 @@ public final class LightStore: ObservableObject {
         self.dependencies = dependencies
         self.defaults = defaults
         savedNames = defaults.dictionary(forKey: namesKey) as? [String: String] ?? [:]
+        customPresets = defaults.data(forKey: customPresetsKey)
+            .flatMap { try? JSONDecoder().decode([CustomPreset].self, from: $0) } ?? []
         signingKey = dependencies.secrets.read(service: KeychainStore.wizService, account: KeychainStore.wizAccount)
         homeAssistantToken = dependencies.secrets.read(service: KeychainStore.homeAssistantService, account: KeychainStore.homeAssistantAccount)
         homeAssistantURL = defaults.string(forKey: savedHomeAssistantURLKey) ?? ""
@@ -192,6 +198,74 @@ public final class LightStore: ObservableObject {
                 applies: change
             )
         }
+    }
+
+    /// Applies a custom preset to every light, leaving out what a light can't do.
+    public func apply(_ preset: CustomPreset) {
+        for light in lights {
+            var parameters: [WizParameter] = [.bool("state", true)]
+            var data: [String: Any] = [:]
+            switch preset.light {
+            case .white(let kelvin) where light.supportsColorTemperature:
+                parameters.append(.integer("temp", kelvin))
+                data["color_temp_kelvin"] = kelvin
+            case .color(let red, let green, let blue) where light.supportsColor:
+                parameters += [.integer("r", red), .integer("g", green), .integer("b", blue)]
+                data["rgb_color"] = [red, green, blue]
+            default: break
+            }
+            if light.supportsBrightness {
+                parameters.append(.integer("dimming", preset.brightness))
+                data["brightness_pct"] = preset.brightness
+            }
+            let change: (inout SmartLight) -> Void = {
+                $0.isOn = true
+                if $0.supportsBrightness { $0.brightness = Double(preset.brightness) }
+                switch preset.light {
+                case .white(let kelvin) where $0.supportsColorTemperature:
+                    $0.temperature = Double(kelvin)
+                case .color(let red, let green, let blue) where $0.supportsColor:
+                    $0.red = red; $0.green = green; $0.blue = blue
+                default: break
+                }
+            }
+            update(light.id, change: change)
+            send(light, parameters: parameters, data: data, applies: change)
+        }
+    }
+
+    /// A new, unnamed preset that starts from a light that is currently on.
+    public func newPresetDraft() -> CustomPreset {
+        let light = lights.first(where: \.isOn) ?? lights.first
+        return CustomPreset(
+            name: "",
+            light: .white(kelvin: Int((light?.temperature ?? 3000).rounded())),
+            brightness: Int((light?.brightness ?? 70).rounded())
+        ).normalized
+    }
+
+    /// Adds the preset, or replaces the one with the same id. Returns false
+    /// without saving when the name is empty.
+    @discardableResult
+    public func savePreset(_ preset: CustomPreset) -> Bool {
+        guard preset.hasValidName else { return false }
+        let preset = preset.normalized
+        if let index = customPresets.firstIndex(where: { $0.id == preset.id }) {
+            customPresets[index] = preset
+        } else {
+            customPresets.append(preset)
+        }
+        persistCustomPresets()
+        return true
+    }
+
+    public func deletePreset(_ id: UUID) {
+        customPresets.removeAll { $0.id == id }
+        persistCustomPresets()
+    }
+
+    private func persistCustomPresets() {
+        defaults.set(try? JSONEncoder().encode(customPresets), forKey: customPresetsKey)
     }
 
     public func connectHomeAssistant() {

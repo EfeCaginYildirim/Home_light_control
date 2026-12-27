@@ -48,7 +48,7 @@ struct DetailedControlsView: View {
                         Text(L("Mac'in ve WiZ ampullerinin aynı Wi-Fi ağına bağlı olduğundan emin ol.", store.language))
                             .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         Button(L("Yeniden tara", store.language)) { store.scan() }
-                            .buttonStyle(.borderedProminent).disabled(store.isScanning)
+                            .readableProminentButton().disabled(store.isScanning)
                     }
                     .frame(maxWidth: .infinity, minHeight: 220)
                 } else {
@@ -86,6 +86,7 @@ struct DetailedControlsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minWidth: 760, minHeight: 650)
+        .sheet(item: $store.presetDraft) { PresetEditorView(store: store, preset: $0) }
     }
 }
 

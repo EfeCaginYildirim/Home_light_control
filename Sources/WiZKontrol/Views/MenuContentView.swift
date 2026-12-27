@@ -28,7 +28,7 @@ struct MenuContentView: View {
                     }
                 }
                 .padding(.vertical, 1)
-                ScenePresetsView(store: store, compact: true)
+                ScenePresetsView(store: store, compact: true, onEdit: openDetails)
                 HStack {
                     Button {
                         store.setAllPower(!store.lights.contains(where: \.isOn))
@@ -50,7 +50,7 @@ struct MenuContentView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .readableProminentButton()
             .controlSize(.small)
 
             if let message = store.statusMessage {
@@ -78,7 +78,7 @@ struct MenuContentView: View {
             } label: {
                 Label(L("Bağlantı ve ayarlar", store.language), systemImage: "slider.horizontal.3")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary)
             }
         }
         .padding(16)

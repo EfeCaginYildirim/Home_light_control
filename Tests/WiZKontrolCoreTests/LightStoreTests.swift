@@ -503,6 +503,60 @@ final class LightStoreTests: XCTestCase {
         XCTAssertEqual(pilotCalls.values.first?.parameters, [.bool("state", true), .integer("temp", 2400), .integer("dimming", 12)])
     }
 
+    // MARK: custom presets
+
+    func testCustomPresetsPersistUpdateAndDelete() async throws {
+        let store = await scannedStore()
+        var preset = CustomPreset(name: "  Film  ", light: .white(kelvin: 9000), brightness: 3)
+
+        XCTAssertFalse(store.savePreset(CustomPreset(name: "  ", light: .white(kelvin: 3000), brightness: 50)))
+        XCTAssertTrue(store.savePreset(preset))
+        XCTAssertEqual(store.customPresets, [CustomPreset(id: preset.id, name: "Film", light: .white(kelvin: 6500), brightness: 10)])
+
+        preset.name = "Parti"
+        preset.light = .color(red: 255, green: 0, blue: 128)
+        preset.brightness = 80
+        store.savePreset(preset)
+        let reopened = await scannedStore()
+        XCTAssertEqual(reopened.customPresets, [preset])
+
+        reopened.deletePreset(preset.id)
+        let afterDelete = await scannedStore()
+        XCTAssertEqual(afterDelete.customPresets, [])
+    }
+
+    func testColorPresetRespectsCapabilities() async throws {
+        try configureHomeAssistant()
+        var whiteOnly = makeLight(id: "ha:light.desk", provider: .homeAssistant)
+        whiteOnly.supportsColor = false
+        wizLights = [makeLight(id: "aa")]
+        homeAssistantResult = .success([whiteOnly])
+        let store = await scannedStore()
+
+        store.apply(CustomPreset(name: "Parti", light: .color(red: 255, green: 0, blue: 128), brightness: 80))
+
+        await waitUntil { self.pilotCalls.values.count == 1 && self.serviceCalls.values.count == 1 }
+        XCTAssertEqual(pilotCalls.values.first?.parameters, [
+            .bool("state", true), .integer("r", 255), .integer("g", 0), .integer("b", 128), .integer("dimming", 80)
+        ])
+        let data = try XCTUnwrap(serviceCalls.values.first?.data)
+        XCTAssertNil(data["rgb_color"])
+        XCTAssertEqual(data["brightness_pct"] as? Int, 80)
+    }
+
+    func testWhitePresetSendsTemperatureAndUpdatesLights() async {
+        wizLights = [makeLight(id: "aa")]
+        let store = await scannedStore()
+
+        store.apply(CustomPreset(name: "Film", light: .white(kelvin: 2500), brightness: 30))
+
+        XCTAssertTrue(store.lights[0].isOn)
+        XCTAssertEqual(store.lights[0].temperature, 2500)
+        XCTAssertEqual(store.lights[0].brightness, 30)
+        await waitUntil { self.pilotCalls.values.count == 1 }
+        XCTAssertEqual(pilotCalls.values.first?.parameters, [.bool("state", true), .integer("temp", 2500), .integer("dimming", 30)])
+    }
+
     // MARK: settings
 
     func testRenameTrimsAndPersistsName() async {
