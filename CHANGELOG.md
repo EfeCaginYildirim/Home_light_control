@@ -9,6 +9,14 @@ in [`docs/release-notes/`](docs/release-notes/).
 
 ## [Unreleased]
 
+## [2.3.2] - 2026-12-27
+
+User-facing notes: [docs/release-notes/v2.3.2.md](docs/release-notes/v2.3.2.md)
+
+### Fixed
+- The macOS local network permission prompt follows the system language
+  (English, French or Turkish) instead of always being in Turkish.
+
 ## [2.3.1] - 2026-12-27
 
 User-facing notes: [docs/release-notes/v2.3.1.md](docs/release-notes/v2.3.1.md)

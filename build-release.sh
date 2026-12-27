@@ -33,6 +33,8 @@ lipo -create \
   -output "$APP/Contents/MacOS/WiZKontrol"
 
 cp "$ROOT/Info.plist" "$APP/Contents/Info.plist"
+# Localized Info.plist texts, such as the local network permission prompt.
+cp -R "$ROOT"/Resources/*.lproj "$APP/Contents/Resources/"
 rm -rf "$PM_WORK/icon-assets"
 mkdir -p "$PM_WORK/icon-assets"
 xcrun actool --compile "$PM_WORK/icon-assets" --platform macosx --minimum-deployment-target 13.0 \
