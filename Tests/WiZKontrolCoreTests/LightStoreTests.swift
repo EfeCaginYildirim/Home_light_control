@@ -516,6 +516,34 @@ final class LightStoreTests: XCTestCase {
         XCTAssertEqual(store.lights[0].brightness, 55)
     }
 
+    // MARK: brightness range
+
+    func testBrightnessIsLimitedToWhatTheProviderAccepts() async throws {
+        try configureHomeAssistant()
+        wizLights = [makeLight(id: "aa")]
+        homeAssistantResult = .success([makeLight(id: "ha:light.desk", provider: .homeAssistant)])
+        let store = await scannedStore()
+
+        for light in store.lights { store.setBrightness(light, value: 1, commit: true) }
+
+        XCTAssertEqual(store.lights.map(\.brightness), [10, 1])
+        await waitUntil { self.pilotCalls.values.count == 1 && self.serviceCalls.values.count == 1 }
+        XCTAssertEqual(pilotCalls.values.first?.parameters, [.bool("state", true), .integer("dimming", 10)])
+        XCTAssertEqual(serviceCalls.values.first?.data["brightness_pct"] as? Int, 1)
+    }
+
+    /// Presets read back from UserDefaults are not normalized again.
+    func testPresetBrightnessIsLimitedToWhatTheProviderAccepts() async {
+        wizLights = [makeLight(id: "aa")]
+        let store = await scannedStore()
+
+        store.apply(CustomPreset(name: "Film", light: .white(kelvin: 2500), brightness: 3))
+
+        XCTAssertEqual(store.lights[0].brightness, 10)
+        await waitUntil { self.pilotCalls.values.count == 1 }
+        XCTAssertEqual(pilotCalls.values.first?.parameters, [.bool("state", true), .integer("temp", 2500), .integer("dimming", 10)])
+    }
+
     // MARK: custom presets
 
     func testCustomPresetsPersistUpdateAndDelete() async throws {
