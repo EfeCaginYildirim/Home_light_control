@@ -16,6 +16,8 @@ in [`docs/release-notes/`](docs/release-notes/).
 - A WiZ bulb that is found but does not answer keeps its last known state from
   this session, or shows "State unknown" with separate on and off buttons,
   instead of appearing to be off at 70%.
+- A value that a WiZ bulb leaves out of its reply, such as the white temperature
+  while it shows a color, is no longer shown as if the bulb had reported it.
 - WiZ bulbs only show the controls their model supports: tunable white bulbs no
   longer show color, and dimmable bulbs show only brightness. Unknown models keep
   every control. Scenes no longer send a white temperature to lights without one.
