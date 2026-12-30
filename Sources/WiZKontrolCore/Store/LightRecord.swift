@@ -64,8 +64,12 @@ struct LightRecord {
 
     /// Takes over the scan's reading (nil if the light wasn't found), keeping
     /// every command that is unanswered or succeeded after the scan started.
+    /// What the light didn't report keeps its last known value.
     mutating func scanFinished(reading: SmartLight?) {
-        if let reading {
+        if var reading {
+            var earlier = confirmed
+            for command in commands where command.predatesScan { command.change(&earlier) }
+            reading.fillUnknown(from: earlier)
             confirmed = reading
             commands.removeAll { $0.predatesScan }
         }

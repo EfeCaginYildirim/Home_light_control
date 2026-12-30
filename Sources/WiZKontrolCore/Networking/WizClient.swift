@@ -142,7 +142,8 @@ enum WizProtocol {
             temperature: 3000,
             supportsBrightness: true,
             supportsColor: true,
-            supportsColorTemperature: true
+            supportsColorTemperature: true,
+            knownState: []
         )
     }
 
@@ -179,7 +180,7 @@ enum WizClient {
     }
 
     /// Copies each light's live state (power, brightness, color, temperature) from `readState`;
-    /// lights whose state cannot be read keep their discovery defaults.
+    /// lights whose state cannot be read stay unknown.
     /// Reads run in parallel so N silent bulbs cost one timeout, not N.
     static func refreshStates(of lights: [SmartLight], readState: (String) throws -> SmartLight) -> [SmartLight] {
         var states = [SmartLight?](repeating: nil, count: lights.count)

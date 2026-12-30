@@ -133,12 +133,14 @@ struct LightCard: View {
                             .accessibilityLabel(L("Ampul adını düzenle", store.language))
                         }
                     }
+                    if let unknown = light.unknownPowerText(store.language) {
+                        Text(unknown).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+                    }
                     Text(light.ipAddress.map { "\($0)  ·  \(light.model)" } ?? light.model)
                         .font(.system(size: 9, weight: .medium)).foregroundStyle(.tertiary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                Toggle(light.name, isOn: Binding(get: { light.isOn }, set: { store.setPower(light, isOn: $0) }))
-                    .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                PowerControl(light: light, store: store)
             }
 
             if light.supportsBrightness {
@@ -147,8 +149,9 @@ struct LightCard: View {
                     Slider(value: Binding(get: { light.brightness }, set: { store.setBrightness(light, value: $0, commit: false) }), in: 1...100,
                            onEditingChanged: { editing in if !editing { store.setBrightness(light, value: light.brightness, commit: true) } })
                         .accessibilityLabel(L("Parlaklık", store.language))
-                        .accessibilityValue("\(Int(light.brightness.rounded()))%")
-                    Text("\(Int(light.brightness.rounded()))%")
+                        .accessibilityValue(light.spokenBrightness(store.language))
+                        .opacity(light.knownState.contains(.brightness) ? 1 : 0.4)
+                    Text(light.brightnessText)
                         .accessibilityHidden(true)
                         .font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary).frame(width: 32, alignment: .trailing)
                 }
@@ -160,8 +163,9 @@ struct LightCard: View {
                     Slider(value: Binding(get: { light.temperature }, set: { store.setTemperature(light, value: $0, commit: false) }), in: 2200...6500,
                            onEditingChanged: { editing in if !editing { store.setTemperature(light, value: light.temperature, commit: true) } })
                         .accessibilityLabel(L("Beyaz tonu", store.language))
-                        .accessibilityValue("\(Int(light.temperature.rounded())) K")
-                    Text("\(Int(light.temperature.rounded()))K")
+                        .accessibilityValue(light.spokenTemperature(store.language))
+                        .opacity(light.knownState.contains(.temperature) ? 1 : 0.4)
+                    Text(light.temperatureText)
                         .accessibilityHidden(true)
                         .font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
                 }
@@ -172,6 +176,10 @@ struct LightCard: View {
                     Label(L("Renk", store.language), systemImage: "circle.lefthalf.filled")
                         .font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
                     Spacer()
+                    if !light.knownState.contains(.color) {
+                        Text("—").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                            .accessibilityLabel("\(L("Renk", store.language)): \(L("bilinmiyor", store.language))")
+                    }
                     ColorPicker(L("Renk seç", store.language), selection: Binding(get: { lightColor }, set: { color in
                         let converted = NSColor(color).usingColorSpace(.deviceRGB) ?? .white
                         store.setColor(light, red: Int(converted.redComponent * 255), green: Int(converted.greenComponent * 255), blue: Int(converted.blueComponent * 255))
