@@ -139,11 +139,10 @@ struct QuickLightRow: View {
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 Text(light.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                Text(light.ipAddress ?? light.model).font(.system(size: 9, weight: .medium)).foregroundStyle(.tertiary)
+                Text(light.unknownPowerText(store.language) ?? light.ipAddress ?? light.model).font(.system(size: 9, weight: .medium)).foregroundStyle(.tertiary)
             }
             Spacer()
-            Toggle(light.name, isOn: Binding(get: { light.isOn }, set: { store.setPower(light, isOn: $0) }))
-                .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+            PowerControl(light: light, store: store)
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .homeGlass(cornerRadius: 10)

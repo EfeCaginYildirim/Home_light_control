@@ -8,7 +8,8 @@ public struct CustomPreset: Identifiable, Codable, Equatable, Sendable {
     }
 
     public static let kelvinRange = 2200...6500
-    public static let brightnessRange = 10...100
+    /// A preset applies to every light, so it uses the narrowest provider range.
+    public static let brightnessRange = LightProvider.wiz.brightnessRange
 
     public let id: UUID
     public var name: String

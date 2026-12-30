@@ -132,6 +132,43 @@ final class WizProtocolTests: XCTestCase {
         XCTAssertEqual(bulb?.model, "WiZ")
     }
 
+    func testCapabilitiesFollowTheModuleName() throws {
+        let cases: [(model: String?, color: Bool, temperature: Bool)] = [
+            ("ESP01_SHRGB1C_31", true, true),
+            ("ESP20_DHRGB_01B", true, true),
+            ("ESP03_SHRGB3_01ABI_STRIP", true, true),
+            ("ESP01_SHTW1C_31", false, true),
+            ("esp56_shtw3_01", false, true),
+            ("ESP01_SHDW1C_31", false, false),
+            ("ESP06_SHDW9_01", false, false),
+            // Unknown or missing names keep every control.
+            ("ESP99_NEWKIND_01", true, true),
+            ("TW", true, true),
+            ("ESP01_XX_SHDW", true, true),
+            ("", true, true),
+            (nil, true, true),
+        ]
+        for (model, color, temperature) in cases {
+            let result = model.map { ["moduleName": $0] } ?? [:]
+            let light = try XCTUnwrap(WizProtocol.parseDiscoveryReply(json(["result": result]), ip: "10.0.0.2"))
+            XCTAssertEqual(light.supportsColor, color, model ?? "nil")
+            XCTAssertEqual(light.supportsColorTemperature, temperature, model ?? "nil")
+            XCTAssertTrue(light.supportsBrightness, model ?? "nil")
+        }
+    }
+
+    /// getPilot replies carry no model, so a refresh must not reset capabilities.
+    func testRefreshingStateKeepsCapabilities() throws {
+        let light = try XCTUnwrap(WizProtocol.parseDiscoveryReply(
+            json(["result": ["mac": "aa", "moduleName": "ESP01_SHDW1C_31"]]), ip: "10.0.0.2"
+        ))
+        let refreshed = WizClient.refreshStates(of: [light]) {
+            try WizProtocol.parsePilot(json(["result": ["state": true]]), ip: $0)
+        }
+        XCTAssertEqual(refreshed.map(\.supportsColor), [false])
+        XCTAssertEqual(refreshed.map(\.supportsColorTemperature), [false])
+    }
+
     func testDiscoveryIgnoresNonResultPackets() {
         XCTAssertNil(WizProtocol.parseDiscoveryReply(Data("garbage".utf8), ip: "10.0.0.2"))
         XCTAssertNil(WizProtocol.parseDiscoveryReply(json(["method": "x"]), ip: "10.0.0.2"))

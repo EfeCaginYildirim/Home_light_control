@@ -200,7 +200,8 @@ final class LightStoreTests: XCTestCase {
 
         store.scene(.focus)
 
-        XCTAssertTrue(store.lights.allSatisfy { $0.isOn && $0.brightness == 100 && $0.temperature == 5000 })
+        XCTAssertTrue(store.lights.allSatisfy { $0.isOn && $0.brightness == 100 })
+        XCTAssertEqual(store.lights.map(\.temperature), [5000, 3000], "a temperature that isn't sent must not be recorded")
         await waitUntil { self.pilotCalls.values.count == 1 && self.serviceCalls.values.count == 1 }
         XCTAssertEqual(pilotCalls.values.first?.parameters, [.bool("state", true), .integer("temp", 5000), .integer("dimming", 100)])
         let data = try XCTUnwrap(serviceCalls.values.first?.data)
@@ -501,6 +502,46 @@ final class LightStoreTests: XCTestCase {
 
         await waitUntil { self.pilotCalls.values.count == 1 }
         XCTAssertEqual(pilotCalls.values.first?.parameters, [.bool("state", true), .integer("temp", 2400), .integer("dimming", 12)])
+    }
+
+    func testSceneLeavesOutTemperatureForDimmableOnlyWiZBulb() async {
+        wizLights = [makeLight(id: "aa", supportsColorTemperature: false)]
+        let store = await scannedStore()
+
+        store.scene(.relax)
+
+        await waitUntil { self.pilotCalls.values.count == 1 }
+        XCTAssertEqual(pilotCalls.values.first?.parameters, [.bool("state", true), .integer("dimming", 55)])
+        XCTAssertEqual(store.lights[0].temperature, 3000)
+        XCTAssertEqual(store.lights[0].brightness, 55)
+    }
+
+    // MARK: brightness range
+
+    func testBrightnessIsLimitedToWhatTheProviderAccepts() async throws {
+        try configureHomeAssistant()
+        wizLights = [makeLight(id: "aa")]
+        homeAssistantResult = .success([makeLight(id: "ha:light.desk", provider: .homeAssistant)])
+        let store = await scannedStore()
+
+        for light in store.lights { store.setBrightness(light, value: 1, commit: true) }
+
+        XCTAssertEqual(store.lights.map(\.brightness), [10, 1])
+        await waitUntil { self.pilotCalls.values.count == 1 && self.serviceCalls.values.count == 1 }
+        XCTAssertEqual(pilotCalls.values.first?.parameters, [.bool("state", true), .integer("dimming", 10)])
+        XCTAssertEqual(serviceCalls.values.first?.data["brightness_pct"] as? Int, 1)
+    }
+
+    /// Presets read back from UserDefaults are not normalized again.
+    func testPresetBrightnessIsLimitedToWhatTheProviderAccepts() async {
+        wizLights = [makeLight(id: "aa")]
+        let store = await scannedStore()
+
+        store.apply(CustomPreset(name: "Film", light: .white(kelvin: 2500), brightness: 3))
+
+        XCTAssertEqual(store.lights[0].brightness, 10)
+        await waitUntil { self.pilotCalls.values.count == 1 }
+        XCTAssertEqual(pilotCalls.values.first?.parameters, [.bool("state", true), .integer("temp", 2500), .integer("dimming", 10)])
     }
 
     // MARK: custom presets

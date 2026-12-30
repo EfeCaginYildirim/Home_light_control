@@ -36,10 +36,10 @@ public final class LightStore: ObservableObject {
     private var homeAssistantToken: String?
     private var homeAssistantURL: String
 
-    /// Last state each light is known to be in (from a scan or a successful command),
-    /// used to roll back optimistic UI updates when a command fails.
-    private var confirmedLights: [String: SmartLight] = [:]
-    /// Per-light command counter; only the newest command may roll back or report.
+    /// Confirmed state of each light plus newer commands and slider movement,
+    /// used to merge scans and to roll back when a command fails.
+    private var records: [String: LightRecord] = [:]
+    /// Per-light command counter; only the newest command may report.
     private var commandGeneration: [String: Int] = [:]
     /// The light whose failed command produced the current error, if any.
     private var errorLightID: String?
@@ -81,6 +81,7 @@ public final class LightStore: ObservableObject {
             return
         }
         isScanning = true
+        for id in records.keys { records[id]?.scanStarted() }
         statusMessage = nil
         errorLightID = nil
         // Use the saved connection, not a URL the user may still be typing.
@@ -111,9 +112,8 @@ public final class LightStore: ObservableObject {
                 return localizedErrorMessage(error, language: self.language)
             }
             self.discoveredNames = Dictionary(found.map { ($0.id, $0.name) }, uniquingKeysWith: { $1 })
-            self.lights = found
+            self.merge(found)
             self.applyDisplayNames()
-            self.confirmedLights = Dictionary(self.lights.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
             if self.rescanRequested {
                 self.rescanRequested = false
                 self.scan()
@@ -145,20 +145,20 @@ public final class LightStore: ObservableObject {
         }
         savedNames[id] = name
         defaults.set(savedNames, forKey: namesKey)
-        update(id) { $0.name = name }
-        confirmedLights[id]?.name = name
+        records[id]?.rename(name)
+        refreshDisplayed(id)
         statusMessage = L("Ampul adı kaydedildi. Bu ad bu Mac'te WiZ Kontrol için geçerlidir.", language)
         statusIsError = false
     }
 
     public func setPower(_ light: SmartLight, isOn: Bool) {
-        let change: (inout SmartLight) -> Void = { $0.isOn = isOn }
-        update(light.id, change: change)
-        send(light, parameters: [.bool("state", isOn)], service: isOn ? "turn_on" : "turn_off", applies: change)
+        send(light, parameters: [.bool("state", isOn)], service: isOn ? "turn_on" : "turn_off", applies: { $0.isOn = isOn })
     }
 
     public func setBrightness(_ light: SmartLight, value: Double, commit: Bool) {
-        update(light.id) { $0.brightness = value }
+        let value = light.provider.limitBrightness(value)
+        records[light.id]?.dragBrightness(commit ? nil : value)
+        refreshDisplayed(light.id)
         if commit {
             send(light, parameters: [.bool("state", true), .integer("dimming", Int(value.rounded()))], data: ["brightness_pct": Int(value.rounded())],
                  applies: { $0.isOn = true; $0.brightness = value })
@@ -166,7 +166,8 @@ public final class LightStore: ObservableObject {
     }
 
     public func setTemperature(_ light: SmartLight, value: Double, commit: Bool) {
-        update(light.id) { $0.temperature = value }
+        records[light.id]?.dragTemperature(commit ? nil : value)
+        refreshDisplayed(light.id)
         if commit {
             send(light, parameters: [.bool("state", true), .integer("temp", Int(value.rounded()))], data: ["color_temp_kelvin": Int(value.rounded())],
                  applies: { $0.isOn = true; $0.temperature = value })
@@ -174,10 +175,8 @@ public final class LightStore: ObservableObject {
     }
 
     public func setColor(_ light: SmartLight, red: Int, green: Int, blue: Int) {
-        let change: (inout SmartLight) -> Void = { $0.red = red; $0.green = green; $0.blue = blue; $0.isOn = true }
-        update(light.id, change: change)
         send(light, parameters: [.bool("state", true), .integer("r", red), .integer("g", green), .integer("b", blue)], data: ["rgb_color": [red, green, blue]],
-             applies: change)
+             applies: { $0.red = red; $0.green = green; $0.blue = blue; $0.isOn = true })
     }
 
     public func setAllPower(_ isOn: Bool) {
@@ -186,14 +185,20 @@ public final class LightStore: ObservableObject {
 
     public func scene(_ preset: ScenePreset) {
         for light in lights {
-            let change: (inout SmartLight) -> Void = {
-                $0.isOn = true; $0.temperature = Double(preset.kelvin); $0.brightness = Double(preset.brightness)
+            let brightness = Int(light.provider.limitBrightness(Double(preset.brightness)))
+            let change: LightChange = {
+                $0.isOn = true
+                if $0.supportsColorTemperature { $0.temperature = Double(preset.kelvin) }
+                if $0.supportsBrightness { $0.brightness = Double(brightness) }
             }
-            update(light.id, change: change)
+            var parameters: [WizParameter] = [.bool("state", true)]
+            if light.supportsColorTemperature { parameters.append(.integer("temp", preset.kelvin)) }
+            if light.supportsBrightness { parameters.append(.integer("dimming", brightness)) }
+            records[light.id]?.cancelDrag()
             send(
                 light,
-                parameters: [.bool("state", true), .integer("temp", preset.kelvin), .integer("dimming", preset.brightness)],
-                data: sceneData(light, kelvin: preset.kelvin, brightness: preset.brightness),
+                parameters: parameters,
+                data: sceneData(light, kelvin: preset.kelvin, brightness: brightness),
                 applies: change
             )
         }
@@ -202,6 +207,7 @@ public final class LightStore: ObservableObject {
     /// Applies a custom preset to every light, leaving out what a light can't do.
     public func apply(_ preset: CustomPreset) {
         for light in lights {
+            let brightness = Int(light.provider.limitBrightness(Double(preset.brightness)))
             var parameters: [WizParameter] = [.bool("state", true)]
             var data: [String: Any] = [:]
             switch preset.light {
@@ -214,12 +220,12 @@ public final class LightStore: ObservableObject {
             default: break
             }
             if light.supportsBrightness {
-                parameters.append(.integer("dimming", preset.brightness))
-                data["brightness_pct"] = preset.brightness
+                parameters.append(.integer("dimming", brightness))
+                data["brightness_pct"] = brightness
             }
-            let change: (inout SmartLight) -> Void = {
+            let change: LightChange = {
                 $0.isOn = true
-                if $0.supportsBrightness { $0.brightness = Double(preset.brightness) }
+                if $0.supportsBrightness { $0.brightness = Double(brightness) }
                 switch preset.light {
                 case .white(let kelvin) where $0.supportsColorTemperature:
                     $0.temperature = Double(kelvin)
@@ -228,18 +234,22 @@ public final class LightStore: ObservableObject {
                 default: break
                 }
             }
-            update(light.id, change: change)
+            records[light.id]?.cancelDrag()
             send(light, parameters: parameters, data: data, applies: change)
         }
     }
 
     /// A new, unnamed preset that starts from a light that is currently on.
     public func newPresetDraft() -> CustomPreset {
-        let light = lights.first(where: \.isOn) ?? lights.first
+        // Values that aren't known are only placeholders, so skip them.
+        func source(_ value: SmartLight.KnownState) -> SmartLight? {
+            let known = lights.filter { $0.knownState.contains(value) }
+            return known.first(where: \.isOn) ?? known.first
+        }
         return CustomPreset(
             name: "",
-            light: .white(kelvin: Int((light?.temperature ?? 3000).rounded())),
-            brightness: Int((light?.brightness ?? 70).rounded())
+            light: .white(kelvin: Int((source(.temperature)?.temperature ?? 3000).rounded())),
+            brightness: Int((source(.brightness)?.brightness ?? 70).rounded())
         ).normalized
     }
 
@@ -350,17 +360,19 @@ public final class LightStore: ObservableObject {
     }
 
     /// Sends a command; `applies` describes exactly the fields it sets on the bulb,
-    /// which become the confirmed state once the bulb accepts it.
+    /// shown right away and confirmed once the bulb accepts the command.
     private func send(
         _ light: SmartLight,
         parameters: [WizParameter],
         service: String = "turn_on",
         data: [String: Any] = [:],
-        applies: @escaping (inout SmartLight) -> Void
+        applies: @escaping LightChange
     ) {
         let id = light.id
         let generation = (commandGeneration[id] ?? 0) + 1
         commandGeneration[id] = generation
+        records[id]?.commandSent(generation: generation, change: applies)
+        refreshDisplayed(id)
         let signingKey = signingKey
         let server = homeAssistantURL
         let token = homeAssistantToken ?? ""
@@ -374,16 +386,17 @@ public final class LightStore: ObservableObject {
                 } else {
                     try await dependencies.callHomeAssistant(server, token, light.nativeID, service, data)
                 }
-                self?.commandSucceeded(id: id, generation: generation, applies: applies)
+                self?.commandSucceeded(id: id, generation: generation)
             } catch {
                 self?.commandFailed(id: id, generation: generation, error: error)
             }
         }
     }
 
-    private func commandSucceeded(id: String, generation: Int, applies: (inout SmartLight) -> Void) {
+    private func commandSucceeded(id: String, generation: Int) {
         // The bulb accepted these fields even if a newer command is still pending.
-        if confirmedLights[id] != nil { applies(&confirmedLights[id]!) }
+        records[id]?.commandSucceeded(generation: generation, isScanning: isScanning)
+        refreshDisplayed(id)
         guard commandGeneration[id] == generation else { return }
         // Clear informational messages and this light's own error, but keep
         // an error that another light's command is still showing.
@@ -395,12 +408,11 @@ public final class LightStore: ObservableObject {
     }
 
     private func commandFailed(id: String, generation: Int, error: Error) {
-        guard commandGeneration[id] == generation else { return }
-        if let confirmed = confirmedLights[id], let index = lights.firstIndex(where: { $0.id == id }) {
-            var restored = confirmed
-            restored.name = lights[index].name
-            lights[index] = restored
-        }
+        let isNewest = commandGeneration[id] == generation
+        records[id]?.commandFailed(generation: generation, isScanning: isScanning)
+        if isNewest { records[id]?.cancelDrag() }
+        refreshDisplayed(id)
+        guard isNewest else { return }
         statusMessage = localizedErrorMessage(error, language: language)
         statusIsError = true
         errorLightID = id
@@ -413,13 +425,22 @@ public final class LightStore: ObservableObject {
             let discovered = discoveredNames[id] ?? lights[index].name
             let name = savedNames[id] ?? (Self.defaultNameKeys.contains(discovered) ? L(discovered, language) : discovered)
             lights[index].name = name
-            confirmedLights[id]?.name = name
+            records[id]?.rename(name)
         }
     }
 
-    private func update(_ id: String, change: (inout SmartLight) -> Void) {
-        guard let index = lights.firstIndex(where: { $0.id == id }) else { return }
-        change(&lights[index])
+    /// Replaces the light list with what a scan found, without letting its
+    /// readings undo commands or slider movement newer than the scan.
+    private func merge(_ found: [SmartLight]) {
+        let readings = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        for id in records.keys { records[id]?.scanFinished(reading: readings[id]) }
+        for (id, reading) in readings where records[id] == nil { records[id] = LightRecord(confirmed: reading) }
+        lights = found.map { records[$0.id]?.displayed ?? $0 }
+    }
+
+    private func refreshDisplayed(_ id: String) {
+        guard let record = records[id], let index = lights.firstIndex(where: { $0.id == id }) else { return }
+        lights[index] = record.displayed
     }
 
     private func sceneData(_ light: SmartLight, kelvin: Int, brightness: Int) -> [String: Any] {
