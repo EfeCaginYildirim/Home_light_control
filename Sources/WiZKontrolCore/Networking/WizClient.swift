@@ -102,6 +102,13 @@ enum WizProtocol {
     static func parsePilot(_ reply: Data, ip: String) throws -> SmartLight {
         guard let root = try JSONSerialization.jsonObject(with: reply) as? [String: Any],
               let result = root["result"] as? [String: Any] else { throw WizConnectionError.invalidResponse }
+        // A bulb only reports the values of its current mode, for example no
+        // white temperature while it shows a color.
+        var known: SmartLight.KnownState = []
+        if result["state"] is Bool { known.insert(.power) }
+        if result["dimming"] is NSNumber { known.insert(.brightness) }
+        if ["r", "g", "b"].allSatisfy({ result[$0] is NSNumber }) { known.insert(.color) }
+        if result["temp"] is NSNumber { known.insert(.temperature) }
         return SmartLight(
             id: (result["mac"] as? String)?.lowercased() ?? ip,
             provider: .wiz,
@@ -117,7 +124,8 @@ enum WizProtocol {
             temperature: (result["temp"] as? NSNumber)?.doubleValue ?? 3000,
             supportsBrightness: true,
             supportsColor: true,
-            supportsColorTemperature: true
+            supportsColorTemperature: true,
+            knownState: known
         )
     }
 
@@ -206,14 +214,7 @@ enum WizClient {
         }
         return zip(lights, states).map { light, state in
             var updated = light
-            if let state {
-                updated.isOn = state.isOn
-                updated.brightness = state.brightness
-                updated.red = state.red
-                updated.green = state.green
-                updated.blue = state.blue
-                updated.temperature = state.temperature
-            }
+            if let state { updated.update(from: state) }
             return updated
         }
     }

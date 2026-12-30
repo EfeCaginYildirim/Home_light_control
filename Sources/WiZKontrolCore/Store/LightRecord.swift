@@ -71,7 +71,12 @@ struct LightRecord {
             for command in commands where command.predatesScan { command.change(&earlier) }
             reading.fillUnknown(from: earlier)
             confirmed = reading
-            commands.removeAll { $0.predatesScan }
+            // One queued behind an unanswered older command has to stay, or the
+            // older command would show again.
+            while commands.first?.predatesScan == true { commands.removeFirst() }
+        } else {
+            // The light's slider disappears with it, so the drag can't end normally.
+            cancelDrag()
         }
         confirmLeadingCommands()
     }

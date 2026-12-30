@@ -241,12 +241,15 @@ public final class LightStore: ObservableObject {
 
     /// A new, unnamed preset that starts from a light that is currently on.
     public func newPresetDraft() -> CustomPreset {
-        // The values of a light that never answered are only placeholders.
-        let light = lights.first(where: \.isOn) ?? lights.first { $0.knownState.contains(.brightness) }
+        // Values that aren't known are only placeholders, so skip them.
+        func source(_ value: SmartLight.KnownState) -> SmartLight? {
+            let known = lights.filter { $0.knownState.contains(value) }
+            return known.first(where: \.isOn) ?? known.first
+        }
         return CustomPreset(
             name: "",
-            light: .white(kelvin: Int((light?.temperature ?? 3000).rounded())),
-            brightness: Int((light?.brightness ?? 70).rounded())
+            light: .white(kelvin: Int((source(.temperature)?.temperature ?? 3000).rounded())),
+            brightness: Int((source(.brightness)?.brightness ?? 70).rounded())
         ).normalized
     }
 

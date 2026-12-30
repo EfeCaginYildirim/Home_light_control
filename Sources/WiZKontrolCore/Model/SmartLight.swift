@@ -87,10 +87,18 @@ public struct SmartLight: Identifiable, Sendable {
 
     /// Takes the values this light doesn't know from an earlier state of it.
     mutating func fillUnknown(from earlier: SmartLight) {
-        let missing = earlier.knownState.subtracting(knownState)
-        if missing.contains(.power) { isOn = earlier.isOn }
-        if missing.contains(.brightness) { brightness = earlier.brightness }
-        if missing.contains(.color) { (red, green, blue) = (earlier.red, earlier.green, earlier.blue) }
-        if missing.contains(.temperature) { temperature = earlier.temperature }
+        copy(earlier.knownState.subtracting(knownState), from: earlier)
+    }
+
+    /// Takes every value that is known in a newer state of this light.
+    mutating func update(from newer: SmartLight) {
+        copy(newer.knownState, from: newer)
+    }
+
+    private mutating func copy(_ values: KnownState, from other: SmartLight) {
+        if values.contains(.power) { isOn = other.isOn }
+        if values.contains(.brightness) { brightness = other.brightness }
+        if values.contains(.color) { (red, green, blue) = (other.red, other.green, other.blue) }
+        if values.contains(.temperature) { temperature = other.temperature }
     }
 }
