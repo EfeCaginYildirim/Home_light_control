@@ -9,6 +9,21 @@ in [`docs/release-notes/`](docs/release-notes/).
 
 ## [Unreleased]
 
+### Fixed
+- A refresh no longer undoes a light you just changed. Commands sent while the
+  light list refreshes, and a slider being dragged, keep their value; everything
+  else still updates.
+- A WiZ bulb that is found but does not answer keeps its last known state from
+  this session, or shows "State unknown" with separate on and off buttons,
+  instead of appearing to be off at 70%.
+- WiZ bulbs only show the controls their model supports: tunable white bulbs no
+  longer show color, and dimmable bulbs show only brightness. Unknown models keep
+  every control. Scenes no longer send a white temperature to lights without one.
+- WiZ brightness starts at 10%, the lowest level the bulbs accept, in the slider,
+  commands and presets. Home Assistant lights still go down to 1%.
+- Changing the brightness or white temperature of a light that is off shows it as
+  on right away.
+
 ## [2.3.3] - 2026-12-28
 
 User-facing notes: [docs/release-notes/v2.3.3.md](docs/release-notes/v2.3.3.md)
