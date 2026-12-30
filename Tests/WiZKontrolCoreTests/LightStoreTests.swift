@@ -200,7 +200,8 @@ final class LightStoreTests: XCTestCase {
 
         store.scene(.focus)
 
-        XCTAssertTrue(store.lights.allSatisfy { $0.isOn && $0.brightness == 100 && $0.temperature == 5000 })
+        XCTAssertTrue(store.lights.allSatisfy { $0.isOn && $0.brightness == 100 })
+        XCTAssertEqual(store.lights.map(\.temperature), [5000, 3000], "a temperature that isn't sent must not be recorded")
         await waitUntil { self.pilotCalls.values.count == 1 && self.serviceCalls.values.count == 1 }
         XCTAssertEqual(pilotCalls.values.first?.parameters, [.bool("state", true), .integer("temp", 5000), .integer("dimming", 100)])
         let data = try XCTUnwrap(serviceCalls.values.first?.data)
@@ -501,6 +502,18 @@ final class LightStoreTests: XCTestCase {
 
         await waitUntil { self.pilotCalls.values.count == 1 }
         XCTAssertEqual(pilotCalls.values.first?.parameters, [.bool("state", true), .integer("temp", 2400), .integer("dimming", 12)])
+    }
+
+    func testSceneLeavesOutTemperatureForDimmableOnlyWiZBulb() async {
+        wizLights = [makeLight(id: "aa", supportsColorTemperature: false)]
+        let store = await scannedStore()
+
+        store.scene(.relax)
+
+        await waitUntil { self.pilotCalls.values.count == 1 }
+        XCTAssertEqual(pilotCalls.values.first?.parameters, [.bool("state", true), .integer("dimming", 55)])
+        XCTAssertEqual(store.lights[0].temperature, 3000)
+        XCTAssertEqual(store.lights[0].brightness, 55)
     }
 
     // MARK: custom presets
