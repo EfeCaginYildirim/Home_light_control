@@ -18,6 +18,27 @@ final class Recorder<Value>: @unchecked Sendable {
     }
 }
 
+/// A thread-safe value the fakes read while a test changes it.
+final class Shared<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: Value
+
+    init(_ value: Value) { storage = value }
+
+    var value: Value {
+        get { lock.lock(); defer { lock.unlock() }; return storage }
+        set { lock.lock(); defer { lock.unlock() }; storage = newValue }
+    }
+}
+
+/// Holds a blocking fake until the test opens it. Gives up after a few seconds
+/// so a failing test can't leave a thread parked forever.
+final class Gate: Sendable {
+    private let semaphore = DispatchSemaphore(value: 0)
+    func open() { semaphore.signal() }
+    func pass() { _ = semaphore.wait(timeout: .now() + 5) }
+}
+
 final class InMemorySecretStore: SecretStore, @unchecked Sendable {
     private let lock = NSLock()
     private var items: [String: String] = [:]
