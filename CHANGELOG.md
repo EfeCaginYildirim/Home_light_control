@@ -9,6 +9,10 @@ in [`docs/release-notes/`](docs/release-notes/).
 
 ## [Unreleased]
 
+## [2.3.4] - 2026-12-30
+
+User-facing notes: [docs/release-notes/v2.3.4.md](docs/release-notes/v2.3.4.md)
+
 ### Changed
 - The app checks for updates at the renamed GitHub repository
   (`Home_light_control`) instead of relying on the redirect from the old name.
