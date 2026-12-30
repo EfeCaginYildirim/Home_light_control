@@ -165,6 +165,38 @@ final class UnknownStateTests: XCTestCase {
         XCTAssertEqual(draft.light, .white(kelvin: 5000))
     }
 
+    /// "On" was sent to a silent bulb, so only its power is known.
+    func testNewPresetDraftSkipsUnknownValuesOfALightThatIsOn() async {
+        discovered.value = ["aa", "bb"]
+        pilots.value = ["bb": ["state": 0, "dimming": 25, "temp": 5000]]
+        let store = makeStore()
+        await scan(store)
+        store.setPower(store.lights[0], isOn: true)
+
+        let draft = store.newPresetDraft()
+
+        XCTAssertEqual(draft.brightness, 25)
+        XCTAssertEqual(draft.light, .white(kelvin: 5000))
+    }
+
+    // MARK: partial replies
+
+    /// The reply only has the values of the bulb's current mode.
+    func testValuesMissingFromAReplyKeepTheirLastKnownState() async {
+        pilots.value = ["aa": ["state": 1, "dimming": 40, "temp": 4200]]
+        let store = makeStore()
+        await scan(store)
+        XCTAssertEqual(store.lights[0].knownState, [.power, .brightness, .temperature])
+
+        pilots.value = ["aa": ["state": 1, "dimming": 60, "r": 1, "g": 2, "b": 3]]
+        await scan(store)
+
+        XCTAssertEqual(store.lights[0].knownState, .all)
+        XCTAssertEqual(store.lights[0].temperature, 4200)
+        XCTAssertEqual(store.lights[0].brightness, 60)
+        XCTAssertEqual(store.lights[0].red, 1)
+    }
+
     func testUnknownStateTextIsLocalized() {
         let unknown = WizProtocol.parseDiscoveryReply(json(["result": ["mac": "aa"]]), ip: "10.0.0.2")!
         XCTAssertEqual(unknown.unknownPowerText(.turkish), "Durum bilinmiyor")

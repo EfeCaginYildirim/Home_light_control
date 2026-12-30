@@ -87,6 +87,16 @@ final class ScanMergeTests: XCTestCase {
         await waitUntil { !store.isScanning }
     }
 
+    /// Lets a held reply through. A reply to an older command doesn't touch the
+    /// status message, but every reply republishes the lights.
+    private func openAndWaitForUpdate(_ gate: Gate, _ store: LightStore) async {
+        let updates = Recorder<Int>()
+        let subscription = store.$lights.dropFirst().sink { _ in updates.append(1) }
+        gate.open()
+        await waitUntil { !updates.values.isEmpty }
+        subscription.cancel()
+    }
+
     private func light(_ id: String = "aa", isOn: Bool = false, brightness: Double = 70, temperature: Double = 3000) -> SmartLight {
         var light = makeLight(id: id, provider: id.hasPrefix("ha:") ? .homeAssistant : .wiz, isOn: isOn)
         light.brightness = brightness
@@ -196,7 +206,28 @@ final class ScanMergeTests: XCTestCase {
         wizLights.value = [light(isOn: false)]
         await finishScan(store, gate)
         XCTAssertTrue(store.lights[0].isOn)
-        slowReply.open()
+
+        await openAndWaitForUpdate(slowReply, store)
+        XCTAssertTrue(store.lights[0].isOn)
+    }
+
+    /// The newer command succeeded before the scan started, the older one is
+    /// still unanswered when it ends.
+    func testScanDoesNotBringBackAnOlderUnansweredCommand() async throws {
+        wizLights.value = [light(isOn: true)]
+        let store = try await scannedStore()
+        let slowReply = Gate()
+        pilotHandler.value = { if $0 == Self.powerOff { slowReply.pass() } }
+        store.setPower(store.lights[0], isOn: false)
+        store.setPower(store.lights[0], isOn: true)
+        // The first scan's message is cleared when the newest command succeeds.
+        await waitUntil { store.statusMessage == nil }
+
+        await finishScan(store, startScan(store))
+        XCTAssertTrue(store.lights[0].isOn)
+
+        await openAndWaitForUpdate(slowReply, store)
+        XCTAssertTrue(store.lights[0].isOn)
     }
 
     /// Two commands outlive the scan and both fail: nothing optimistic may stay.
@@ -238,6 +269,20 @@ final class ScanMergeTests: XCTestCase {
         store.setBrightness(store.lights[0], value: store.lights[0].brightness, commit: true)
         await waitUntil { self.pilotCalls.values.count == 1 }
         XCTAssertEqual(pilotCalls.values.first, [.bool("state", true), .integer("dimming", 25)])
+    }
+
+    /// The card disappears with the light, so the drag never ends with a commit.
+    func testUnsentSliderValueIsDroppedWhenAScanMissesTheLight() async throws {
+        wizLights.value = [light(brightness: 70)]
+        let store = try await scannedStore()
+        store.setBrightness(store.lights[0], value: 25, commit: false)
+        wizLights.value = []
+        await finishScan(store, startScan(store))
+        XCTAssertTrue(store.lights.isEmpty)
+
+        wizLights.value = [light(brightness: 70)]
+        await finishScan(store, startScan(store))
+        XCTAssertEqual(store.lights[0].brightness, 70)
     }
 
     // MARK: what a scan still updates
