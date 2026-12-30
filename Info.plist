@@ -24,7 +24,7 @@
   <key>NSAppTransportSecurity</key>
   <dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>SUFeedURL</key>
-  <string>https://github.com/EfeCaginYildirim/wiz-kontrol/releases/latest/download/appcast.xml</string>
+  <string>https://github.com/EfeCaginYildirim/Home_light_control/releases/latest/download/appcast.xml</string>
   <key>SUPublicEDKey</key>
   <string>PUyyzOs2J7NoBnNl267lcVezOKRLuIkPdkRGytbKQDE=</string>
   <key>SUEnableAutomaticChecks</key><false/>

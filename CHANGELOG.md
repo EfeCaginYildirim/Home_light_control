@@ -9,6 +9,10 @@ in [`docs/release-notes/`](docs/release-notes/).
 
 ## [Unreleased]
 
+### Changed
+- The app checks for updates at the renamed GitHub repository
+  (`Home_light_control`) instead of relying on the redirect from the old name.
+
 ### Fixed
 - A refresh no longer undoes a light you just changed. Commands sent while the
   light list refreshes, and a slider being dragged, keep their value; everything
