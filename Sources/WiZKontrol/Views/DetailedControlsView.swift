@@ -100,6 +100,11 @@ struct LightCard: View {
         Color(red: Double(light.red) / 255, green: Double(light.green) / 255, blue: Double(light.blue) / 255)
     }
 
+    private var brightnessRange: ClosedRange<Double> {
+        let range = light.provider.brightnessRange
+        return Double(range.lowerBound)...Double(range.upperBound)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 9) {
@@ -146,7 +151,7 @@ struct LightCard: View {
             if light.supportsBrightness {
                 HStack(spacing: 8) {
                     Image(systemName: "sun.min").accessibilityHidden(true).font(.system(size: 10)).foregroundStyle(.secondary)
-                    Slider(value: Binding(get: { light.brightness }, set: { store.setBrightness(light, value: $0, commit: false) }), in: 1...100,
+                    Slider(value: Binding(get: { light.brightness }, set: { store.setBrightness(light, value: $0, commit: false) }), in: brightnessRange,
                            onEditingChanged: { editing in if !editing { store.setBrightness(light, value: light.brightness, commit: true) } })
                         .accessibilityLabel(L("Parlaklık", store.language))
                         .accessibilityValue(light.spokenBrightness(store.language))

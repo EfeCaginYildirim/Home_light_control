@@ -156,6 +156,7 @@ public final class LightStore: ObservableObject {
     }
 
     public func setBrightness(_ light: SmartLight, value: Double, commit: Bool) {
+        let value = light.provider.limitBrightness(value)
         records[light.id]?.dragBrightness(commit ? nil : value)
         refreshDisplayed(light.id)
         if commit {
@@ -184,19 +185,20 @@ public final class LightStore: ObservableObject {
 
     public func scene(_ preset: ScenePreset) {
         for light in lights {
+            let brightness = Int(light.provider.limitBrightness(Double(preset.brightness)))
             let change: LightChange = {
                 $0.isOn = true
                 if $0.supportsColorTemperature { $0.temperature = Double(preset.kelvin) }
-                if $0.supportsBrightness { $0.brightness = Double(preset.brightness) }
+                if $0.supportsBrightness { $0.brightness = Double(brightness) }
             }
             var parameters: [WizParameter] = [.bool("state", true)]
             if light.supportsColorTemperature { parameters.append(.integer("temp", preset.kelvin)) }
-            if light.supportsBrightness { parameters.append(.integer("dimming", preset.brightness)) }
+            if light.supportsBrightness { parameters.append(.integer("dimming", brightness)) }
             records[light.id]?.cancelDrag()
             send(
                 light,
                 parameters: parameters,
-                data: sceneData(light, kelvin: preset.kelvin, brightness: preset.brightness),
+                data: sceneData(light, kelvin: preset.kelvin, brightness: brightness),
                 applies: change
             )
         }
@@ -205,6 +207,7 @@ public final class LightStore: ObservableObject {
     /// Applies a custom preset to every light, leaving out what a light can't do.
     public func apply(_ preset: CustomPreset) {
         for light in lights {
+            let brightness = Int(light.provider.limitBrightness(Double(preset.brightness)))
             var parameters: [WizParameter] = [.bool("state", true)]
             var data: [String: Any] = [:]
             switch preset.light {
@@ -217,12 +220,12 @@ public final class LightStore: ObservableObject {
             default: break
             }
             if light.supportsBrightness {
-                parameters.append(.integer("dimming", preset.brightness))
-                data["brightness_pct"] = preset.brightness
+                parameters.append(.integer("dimming", brightness))
+                data["brightness_pct"] = brightness
             }
             let change: LightChange = {
                 $0.isOn = true
-                if $0.supportsBrightness { $0.brightness = Double(preset.brightness) }
+                if $0.supportsBrightness { $0.brightness = Double(brightness) }
                 switch preset.light {
                 case .white(let kelvin) where $0.supportsColorTemperature:
                     $0.temperature = Double(kelvin)

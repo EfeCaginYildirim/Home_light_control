@@ -3,6 +3,18 @@ import Foundation
 public enum LightProvider: String, Codable, Sendable {
     case wiz
     case homeAssistant
+
+    /// Brightness in percent that lights accept. WiZ bulbs don't dim below 10%.
+    public var brightnessRange: ClosedRange<Int> {
+        switch self {
+        case .wiz: 10...100
+        case .homeAssistant: 1...100
+        }
+    }
+
+    func limitBrightness(_ value: Double) -> Double {
+        min(max(value, Double(brightnessRange.lowerBound)), Double(brightnessRange.upperBound))
+    }
 }
 
 public struct SmartLight: Identifiable, Sendable {
