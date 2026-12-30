@@ -127,6 +127,7 @@ enum WizProtocol {
               let result = root["result"] as? [String: Any] else { return nil }
         let mac = (result["mac"] as? String)?.lowercased() ?? ip
         let model = result["moduleName"] as? String ?? "WiZ"
+        let capabilities = capabilities(ofModule: model)
         return SmartLight(
             id: mac,
             provider: .wiz,
@@ -141,10 +142,22 @@ enum WizProtocol {
             blue: 176,
             temperature: 3000,
             supportsBrightness: true,
-            supportsColor: true,
-            supportsColorTemperature: true,
+            supportsColor: capabilities.color,
+            supportsColorTemperature: capabilities.temperature,
             knownState: []
         )
+    }
+
+    /// Reads the light type from the second part of a module name such as
+    /// "ESP01_SHTW1C_31": SH/DH is a single or dual head, then RGB (color and
+    /// white tones), TW (tunable white) or DW (dimmable only). Source: pywizlight's
+    /// bulblibrary.py. Other names keep every control, so no bulb loses a feature.
+    private static func capabilities(ofModule name: String) -> (color: Bool, temperature: Bool) {
+        let parts = name.uppercased().split(separator: "_", omittingEmptySubsequences: false)
+        guard parts.count > 1 else { return (true, true) }
+        if ["SHTW", "DHTW"].contains(where: parts[1].hasPrefix) { return (false, true) }
+        if ["SHDW", "DHDW"].contains(where: parts[1].hasPrefix) { return (false, false) }
+        return (true, true)
     }
 
     private static func quote(_ string: String) -> String {

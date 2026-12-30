@@ -185,12 +185,17 @@ public final class LightStore: ObservableObject {
     public func scene(_ preset: ScenePreset) {
         for light in lights {
             let change: LightChange = {
-                $0.isOn = true; $0.temperature = Double(preset.kelvin); $0.brightness = Double(preset.brightness)
+                $0.isOn = true
+                if $0.supportsColorTemperature { $0.temperature = Double(preset.kelvin) }
+                if $0.supportsBrightness { $0.brightness = Double(preset.brightness) }
             }
+            var parameters: [WizParameter] = [.bool("state", true)]
+            if light.supportsColorTemperature { parameters.append(.integer("temp", preset.kelvin)) }
+            if light.supportsBrightness { parameters.append(.integer("dimming", preset.brightness)) }
             records[light.id]?.cancelDrag()
             send(
                 light,
-                parameters: [.bool("state", true), .integer("temp", preset.kelvin), .integer("dimming", preset.brightness)],
+                parameters: parameters,
                 data: sceneData(light, kelvin: preset.kelvin, brightness: preset.brightness),
                 applies: change
             )
